@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+
+	"chat-api/internal/store"
 )
 
 const (
@@ -12,6 +14,7 @@ const (
 	codeInvalidCursor   = "invalid_cursor"
 	codeRoomNotFound    = "room_not_found"
 	codeIDConflict      = "id_conflict"
+	codeSyncExpired     = "sync_token_expired"
 	codeUnavailable     = "unavailable"
 	codeInternal        = "internal"
 )
@@ -29,7 +32,6 @@ func badRequest(code, msg string) error {
 	return &apiError{status: http.StatusBadRequest, code: code, message: msg}
 }
 
-// handlerFunc is our handler shape: return an error instead of writing it.
 type handlerFunc func(w http.ResponseWriter, r *http.Request) error
 
 func (s *Server) handle(h handlerFunc) http.Handler {
@@ -49,13 +51,16 @@ func toHTTP(err error) (int, string, string) {
 	switch {
 	case errors.As(err, &ae):
 		return ae.status, ae.code, ae.message
-	// case errors.Is(err, store.ErrNotFound):
-	// 	return http.StatusNotFound, codeRoomNotFound,
-	// 		"room not found (if it was just created, retry in a few seconds)"
-	// case errors.Is(err, store.ErrConflict):
-	// 	return http.StatusConflict, codeIDConflict, "a resource with this id already exists with different contents"
-	// case errors.Is(err, store.ErrUnavailable):
-	// 	return http.StatusServiceUnavailable, codeUnavailable, "no database node is reachable, retry later"
+	case errors.Is(err, store.ErrNotFound):
+		return http.StatusNotFound, codeRoomNotFound,
+			"room not found (if it was just created, retry in a few seconds)"
+	case errors.Is(err, store.ErrSyncTokenExpired):
+		return http.StatusGone, codeSyncExpired,
+			"sync_token is from another database replica; re-fetch the newest messages and use their sync_token"
+	case errors.Is(err, store.ErrConflict):
+		return http.StatusConflict, codeIDConflict, "a resource with this id already exists with different contents"
+	case errors.Is(err, store.ErrUnavailable):
+		return http.StatusServiceUnavailable, codeUnavailable, "no database node is reachable, retry later"
 	default:
 		return http.StatusInternalServerError, codeInternal, "internal error"
 	}

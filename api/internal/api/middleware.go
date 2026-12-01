@@ -1,6 +1,7 @@
 package api
 
 import (
+	"chat-api/internal/store"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -35,7 +36,9 @@ func (s *Server) withIdentity(next http.Handler) http.Handler {
 			writeError(w, http.StatusBadRequest, code, msg)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, user)))
+		ctx := context.WithValue(r.Context(), userKey, user)
+		ctx = store.WithAffinity(ctx, user) // same user -> same DB node (session guarantees)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

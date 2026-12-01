@@ -1,6 +1,7 @@
 package api
 
 import (
+	"chat-api/internal/store"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,52 +37,63 @@ func parseUUIDv7(s string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// // pathRoomID reads {roomId}. A malformed path ID is invalid_request (400).
-// func pathRoomID(r *http.Request) (uuid.UUID, error) {
-// 	id, err := parseUUIDv7(r.PathValue("roomId"))
-// 	if err != nil {
-// 		return uuid.Nil, badRequest(codeInvalidRequest, "roomId: "+err.Error())
-// 	}
-// 	return id, nil
-// }
+func pathRoomID(r *http.Request) (uuid.UUID, error) {
+	id, err := parseUUIDv7(r.PathValue("roomId"))
+	if err != nil {
+		return uuid.Nil, badRequest(codeInvalidRequest, "roomId: "+err.Error())
+	}
+	return id, nil
+}
 
-// // parsePage reads limit / before / after from the query string.
-// func parsePage(r *http.Request, allowAfter bool) (store.Page, error) {
-// 	q := r.URL.Query()
-// 	p := store.Page{Limit: defaultLimit}
+func parsePage(r *http.Request, allowAfter bool) (store.Page, error) {
+	q := r.URL.Query()
+	p := store.Page{Limit: defaultLimit}
 
-// 	if v := q.Get("limit"); v != "" {
-// 		n, err := strconv.Atoi(v)
-// 		if err != nil || n < 1 || n > maxLimit {
-// 			return p, badRequest(codeInvalidRequest, fmt.Sprintf("limit must be an integer from 1 to %d", maxLimit))
-// 		}
-// 		p.Limit = n
-// 	}
-// 	cursor := func(name string) (*uuid.UUID, error) {
-// 		v := q.Get(name)
-// 		if v == "" {
-// 			return nil, nil
-// 		}
-// 		id, err := parseUUIDv7(v)
-// 		if err != nil {
-// 			return nil, badRequest(codeInvalidCursor, name+": "+err.Error())
-// 		}
-// 		return &id, nil
-// 	}
-// 	var err error
-// 	if p.Before, err = cursor("before"); err != nil {
-// 		return p, err
-// 	}
-// 	if allowAfter {
-// 		if p.After, err = cursor("after"); err != nil {
-// 			return p, err
-// 		}
-// 		if p.Before != nil && p.After != nil {
-// 			return p, badRequest(codeInvalidCursor, "before and after are mutually exclusive")
-// 		}
-// 	}
-// 	return p, nil
-// }
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > maxLimit {
+			return p, badRequest(codeInvalidRequest, fmt.Sprintf("limit must be an integer from 1 to %d", maxLimit))
+		}
+		p.Limit = n
+	}
+	cursor := func(name string) (*uuid.UUID, error) {
+		v := q.Get(name)
+		if v == "" {
+			return nil, nil
+		}
+		id, err := parseUUIDv7(v)
+		if err != nil {
+			return nil, badRequest(codeInvalidCursor, name+": "+err.Error())
+		}
+		return &id, nil
+	}
+	var err error
+	if p.Before, err = cursor("before"); err != nil {
+		return p, err
+	}
+	if allowAfter {
+		if p.After, err = cursor("after"); err != nil {
+			return p, err
+		}
+		if v := q.Get("since"); v != "" {
+			tok, err := store.ParseSyncToken(v)
+			if err != nil {
+				return p, badRequest(codeInvalidCursor, "since: "+err.Error())
+			}
+			p.Since = &tok
+		}
+		set := 0
+		for _, c := range []bool{p.Before != nil, p.After != nil, p.Since != nil} {
+			if c {
+				set++
+			}
+		}
+		if set > 1 {
+			return p, badRequest(codeInvalidCursor, "before, after and since are mutually exclusive")
+		}
+	}
+	return p, nil
+}
 
 func parseBool(r *http.Request, name string) (bool, error) {
 	v := r.URL.Query().Get(name)
@@ -95,8 +107,6 @@ func parseBool(r *http.Request, name string) (bool, error) {
 	return b, nil
 }
 
-// decodeJSON enforces: JSON content, size cap, no unknown fields
-// (additionalProperties: false), and exactly one JSON value.
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	if ct := r.Header.Get("Content-Type"); ct != "" && !strings.HasPrefix(ct, "application/json") {
 		return badRequest(codeInvalidRequest, "Content-Type must be application/json")
@@ -116,9 +126,6 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	return nil
 }
 
-// checkText validates a user-supplied string: length in characters (JSON Schema
-// minLength/maxLength count characters, not bytes) and no control characters
-// (Postgres also rejects NUL bytes in text, which would otherwise be a 500).
 func checkText(field, s string, min, max int, allowNewlines bool) error {
 	n := utf8.RuneCountInString(s)
 	if n < min || n > max {
