@@ -16,13 +16,13 @@ type DBNode struct {
 type Config struct {
 	Port            string
 	DBNodes         []DBNode
-	PreferredNode   int16 // 0 = pick a random start node (spreads API tasks across DB nodes)
+	PreferredNode   int16
 	DBMaxConns      int32
 	AttemptTimeout  time.Duration // max time for one DB attempt before failing over
 	HealthInterval  time.Duration // how often each DB node is pinged
 	ShutdownTimeout time.Duration
 	LogLevel        string
-	RedisAddr       string // empty = do not publish realtime events (see Additional.md)
+	RedisAddr       string
 }
 
 // Load reads the environment. DB_NODES format: "1=postgres://...,2=postgres://...,3=postgres://..."
