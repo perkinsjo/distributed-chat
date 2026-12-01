@@ -49,24 +49,24 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateRoomRequest'
+              $ref: "#/components/schemas/CreateRoomRequest"
       responses:
-        '201':
+        "201":
           description: Room created.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Room'
-        '200':
+                $ref: "#/components/schemas/Room"
+        "200":
           description: A room with this ID and identical contents already exists (idempotent retry).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Room'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
+                $ref: "#/components/schemas/Room"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
     get:
       tags: [rooms]
       operationId: listRooms
@@ -79,40 +79,40 @@ paths:
           schema:
             type: boolean
             default: false
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Before'
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Before"
       responses:
-        '200':
+        "200":
           description: A page of rooms.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RoomList'
-        '400':
-          $ref: '#/components/responses/BadRequest'
+                $ref: "#/components/schemas/RoomList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
   /rooms/{roomId}:
     parameters:
-      - $ref: '#/components/parameters/RoomId'
+      - $ref: "#/components/parameters/RoomId"
     get:
       tags: [rooms]
       operationId: getRoom
       summary: Get a room
       responses:
-        '200':
+        "200":
           description: The room.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Room'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/Room"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /rooms/{roomId}/messages:
     parameters:
-      - $ref: '#/components/parameters/RoomId'
+      - $ref: "#/components/parameters/RoomId"
     get:
       tags: [messages]
       operationId: listMessages
@@ -122,25 +122,25 @@ paths:
         `before` pages backward through history; `after` returns messages newer than the given ID
         (used to catch up after reconnecting). `before` and `after` are mutually exclusive.
       parameters:
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Before'
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Before"
         - name: after
           in: query
           required: false
           description: Return only messages with IDs greater than this UUIDv7.
           schema:
-            $ref: '#/components/schemas/Uuid'
+            $ref: "#/components/schemas/Uuid"
       responses:
-        '200':
+        "200":
           description: A page of messages.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MessageList'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/MessageList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
     post:
       tags: [messages]
       operationId: sendMessage
@@ -155,42 +155,42 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SendMessageRequest'
+              $ref: "#/components/schemas/SendMessageRequest"
       responses:
-        '201':
+        "201":
           description: Message stored.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Message'
-        '200':
+                $ref: "#/components/schemas/Message"
+        "200":
           description: A message with this ID and identical contents already exists (idempotent retry).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Message'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
+                $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /rooms/{roomId}/subscription:
     parameters:
-      - $ref: '#/components/parameters/RoomId'
+      - $ref: "#/components/parameters/RoomId"
     put:
       tags: [subscriptions]
       operationId: subscribe
       summary: Subscribe the caller to a room
       description: Idempotent. Subscribing when already subscribed succeeds with no change.
       responses:
-        '204':
+        "204":
           description: The caller is subscribed.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
     delete:
       tags: [subscriptions]
       operationId: unsubscribe
@@ -199,32 +199,32 @@ paths:
         Idempotent. Unsubscribing when not subscribed succeeds with no change. The caller can still
         read and post; posting again resubscribes them.
       responses:
-        '204':
+        "204":
           description: The caller is not subscribed.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /rooms/{roomId}/subscribers:
     parameters:
-      - $ref: '#/components/parameters/RoomId'
+      - $ref: "#/components/parameters/RoomId"
     get:
       tags: [subscriptions]
       operationId: listSubscribers
       summary: List a room's current subscribers
       description: Eventually consistent; may briefly omit or include users whose subscription changed recently.
       responses:
-        '200':
+        "200":
           description: Current subscribers.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SubscriberList'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/SubscriberList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /ws:
     get:
@@ -243,10 +243,10 @@ paths:
         OpenAPI cannot fully describe WebSocket traffic; the event payload is defined in
         `components.schemas.RealtimeEvent`.
       responses:
-        '101':
+        "101":
           description: Switching protocols; the connection is now a WebSocket.
-        '400':
-          $ref: '#/components/responses/BadRequest'
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
   /healthz:
     get:
@@ -258,9 +258,9 @@ paths:
         only when the service is able to handle requests.
       security: []
       responses:
-        '200':
+        "200":
           description: Healthy.
-        '503':
+        "503":
           description: Unhealthy.
 
 components:
@@ -282,7 +282,7 @@ components:
       in: path
       required: true
       schema:
-        $ref: '#/components/schemas/Uuid'
+        $ref: "#/components/schemas/Uuid"
     Limit:
       name: limit
       in: query
@@ -298,7 +298,7 @@ components:
       required: false
       description: Return only items with IDs less than this UUIDv7 (page backward).
       schema:
-        $ref: '#/components/schemas/Uuid'
+        $ref: "#/components/schemas/Uuid"
 
   responses:
     BadRequest:
@@ -308,7 +308,7 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     NotFound:
       description: |
         The room does not exist, or is not yet visible. May be transient if the room was created
@@ -316,13 +316,13 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     Conflict:
       description: A resource with this ID already exists with different contents.
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
 
   schemas:
     Uuid:
@@ -345,7 +345,7 @@ components:
       properties:
         id:
           allOf:
-            - $ref: '#/components/schemas/Uuid'
+            - $ref: "#/components/schemas/Uuid"
           description: Optional client-generated ID. The server generates one if omitted.
         name:
           type: string
@@ -359,12 +359,12 @@ components:
       required: [id, name, created_by, created_at]
       properties:
         id:
-          $ref: '#/components/schemas/Uuid'
+          $ref: "#/components/schemas/Uuid"
         name:
           type: string
           example: general
         created_by:
-          $ref: '#/components/schemas/UserId'
+          $ref: "#/components/schemas/UserId"
         created_at:
           type: string
           format: date-time
@@ -376,7 +376,7 @@ components:
         rooms:
           type: array
           items:
-            $ref: '#/components/schemas/Room'
+            $ref: "#/components/schemas/Room"
         has_more:
           type: boolean
 
@@ -386,7 +386,7 @@ components:
       properties:
         id:
           allOf:
-            - $ref: '#/components/schemas/Uuid'
+            - $ref: "#/components/schemas/Uuid"
           description: Required client-generated ID; makes retries safe.
         body:
           type: string
@@ -400,11 +400,11 @@ components:
       required: [id, room_id, sender, body, created_at]
       properties:
         id:
-          $ref: '#/components/schemas/Uuid'
+          $ref: "#/components/schemas/Uuid"
         room_id:
-          $ref: '#/components/schemas/Uuid'
+          $ref: "#/components/schemas/Uuid"
         sender:
-          $ref: '#/components/schemas/UserId'
+          $ref: "#/components/schemas/UserId"
         body:
           type: string
         created_at:
@@ -420,7 +420,7 @@ components:
           type: array
           description: Newest first.
           items:
-            $ref: '#/components/schemas/Message'
+            $ref: "#/components/schemas/Message"
         has_more:
           type: boolean
 
@@ -431,7 +431,7 @@ components:
         subscribers:
           type: array
           items:
-            $ref: '#/components/schemas/UserId'
+            $ref: "#/components/schemas/UserId"
 
     RealtimeEvent:
       type: object
@@ -442,7 +442,7 @@ components:
           type: string
           enum: [message.created]
         message:
-          $ref: '#/components/schemas/Message'
+          $ref: "#/components/schemas/Message"
 
     Error:
       type: object
