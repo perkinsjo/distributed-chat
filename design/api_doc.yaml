@@ -67,6 +67,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     get:
       tags: [rooms]
       operationId: listRooms
@@ -90,6 +92,8 @@ paths:
                 $ref: "#/components/schemas/RoomList"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 
   /rooms/{roomId}:
     parameters:
@@ -109,6 +113,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 
   /rooms/{roomId}/messages:
     parameters:
@@ -120,16 +126,30 @@ paths:
       description: |
         Returns messages newest first. With no cursor, returns the newest `limit` messages.
         `before` pages backward through history; `after` returns messages newer than the given ID
-        (used to catch up after reconnecting). `before` and `after` are mutually exclusive.
+        (used to catch up after reconnecting). `since` returns messages that arrived after a
+        `sync_token`, including ones that sync delivered late with older IDs. `before`, `after`
+        and `since` are mutually exclusive.
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Before"
         - name: after
           in: query
           required: false
-          description: Return only messages with IDs greater than this UUIDv7.
+          description: |
+            Return only messages with IDs greater than this UUIDv7. Misses messages that sync
+            delivers late with older IDs; use `since` to catch those.
           schema:
             $ref: "#/components/schemas/Uuid"
+        - name: since
+          in: query
+          required: false
+          description: |
+            Opaque `sync_token` from an earlier response. Returns the messages that arrived on the
+            server after that token, in arrival order (oldest arrival first), including messages
+            with older IDs that sync delivered late. The response carries a new `sync_token`.
+          schema:
+            type: string
+            example: v1.2.1834
       responses:
         "200":
           description: A page of messages.
@@ -141,6 +161,16 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "410":
+          description: |
+            The `sync_token` was issued by another database replica (for example after a failover).
+            Fetch the newest page without a cursor and continue from its `sync_token`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     post:
       tags: [messages]
       operationId: sendMessage
@@ -175,6 +205,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 
   /rooms/{roomId}/subscription:
     parameters:
@@ -191,6 +223,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       tags: [subscriptions]
       operationId: unsubscribe
@@ -205,6 +239,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 
   /rooms/{roomId}/subscribers:
     parameters:
@@ -225,6 +261,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 
   /ws:
     get:
@@ -303,8 +341,8 @@ components:
   responses:
     BadRequest:
       description: |
-        Invalid request: validation failure, missing identity, malformed or non-v7 UUID, or both `before`
-        and `after` supplied.
+        Invalid request: validation failure, missing identity, malformed or non-v7 UUID, malformed
+        `sync_token`, or more than one of `before`, `after` and `since` supplied.
       content:
         application/json:
           schema:
@@ -319,6 +357,12 @@ components:
             $ref: "#/components/schemas/Error"
     Conflict:
       description: A resource with this ID already exists with different contents.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unavailable:
+      description: No database node is reachable. Retry later.
       content:
         application/json:
           schema:
@@ -418,11 +462,18 @@ components:
       properties:
         messages:
           type: array
-          description: Newest first.
+          description: Newest first (arrival order for `since` responses).
           items:
             $ref: "#/components/schemas/Message"
         has_more:
           type: boolean
+        sync_token:
+          type: string
+          description: |
+            Present on the newest page (no cursor) and on `since` responses; omitted on `before`
+            and `after` pages. Pass it as `?since=` to get only the messages that arrive after
+            this response. Valid only on the database replica that issued it.
+          example: v1.2.1834
 
     SubscriberList:
       type: object
@@ -460,6 +511,9 @@ components:
                 - invalid_cursor
                 - room_not_found
                 - id_conflict
+                - sync_token_expired
+                - unavailable
+                - internal
             message:
               type: string
               description: Human-readable detail.
