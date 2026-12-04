@@ -13,7 +13,17 @@ variable "container_port" {
   default = 8080
 }
 
-# your public IP for SSH to the DB nodes, e.g. "1.2.3.4/32" (set in terraform.tfvars, not committed)
+# public IP allowed to SSH into the DB nodes, e.g. "1.2.3.4/32"
 variable "my_ip_cidr" {
   type = string
+}
+
+variable "ecr_repository_name" {
+  type    = string
+  default = "chat-api"
+}
+
+variable "log_retention_days" {
+  type    = number
+  default = 3
 }
