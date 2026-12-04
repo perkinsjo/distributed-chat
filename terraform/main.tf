@@ -64,3 +64,52 @@ module "alb" {
   subnet_ids        = module.network.public_subnet_ids
   security_group_id = module.network.alb_security_group_id
 }
+
+locals {
+  db_nodes_env = join(",", [
+    for i, ip in module.db_nodes.private_ips :
+    "${i + 1}=postgres://${module.db_nodes.db_user}:${module.db_nodes.db_password}@${ip}:5432/${module.db_nodes.db_name}?sslmode=disable"
+  ])
+}
+
+module "ecs" {
+  source = "./modules/ecs"
+
+  service_name = var.service_name
+
+  # pinning by digest makes ECS roll out new tasks when the code changes
+  image = "${module.ecr.repository_url}@${docker_registry_image.api.sha256_digest}"
+
+  container_port     = var.container_port
+  subnet_ids         = module.network.public_subnet_ids
+  security_group_ids = [module.network.ecs_security_group_id]
+  execution_role_arn = data.aws_iam_role.lab_role.arn
+  task_role_arn      = data.aws_iam_role.lab_role.arn
+  log_group_name     = module.logging.log_group_name
+  ecs_count          = var.ecs_count
+  region             = var.aws_region
+  target_group_arn   = module.alb.target_group_arn
+
+  environment = {
+    PORT               = tostring(var.container_port)
+    DB_NODES           = local.db_nodes_env
+    DB_MAX_CONNS       = "10"
+    DB_ATTEMPT_TIMEOUT = "2s"
+    DB_HEALTH_INTERVAL = "2s"
+    LOG_LEVEL          = "info"
+  }
+
+  # the listener has to exist before tasks register, and the DB nodes should be up first
+  depends_on = [module.alb, module.db_nodes]
+}
+
+module "autoscaling" {
+  source             = "./modules/autoscaling"
+  cluster_name       = module.ecs.cluster_name
+  service_name       = module.ecs.service_name
+  min_capacity       = var.min_capacity
+  max_capacity       = var.max_capacity
+  cpu_target         = var.cpu_target
+  scale_out_cooldown = var.scale_out_cooldown
+  scale_in_cooldown  = var.scale_in_cooldown
+}

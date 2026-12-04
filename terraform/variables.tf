@@ -37,3 +37,33 @@ variable "db_instance_type" {
   type    = string
   default = "t3.small"
 }
+
+variable "ecs_count" {
+  type    = number
+  default = 2
+}
+
+variable "min_capacity" {
+  type    = number
+  default = 2
+}
+
+variable "max_capacity" {
+  type    = number
+  default = 4
+}
+
+variable "cpu_target" {
+  type    = number
+  default = 70
+}
+
+variable "scale_out_cooldown" {
+  type    = number
+  default = 60
+}
+
+variable "scale_in_cooldown" {
+  type    = number
+  default = 120
+}
