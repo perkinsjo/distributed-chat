@@ -23,4 +23,5 @@ Each step is one commit. When a step is done, add a line to the log with its com
 - Step 4 (c4b875a): ECR repo, log group, API image build and push
 - Step 5 (18b9bc1): 3 EC2 DB nodes running Postgres in Docker with fixed private IPs, schema loaded on first boot
 - Step 6 (e89b1d0): ALB on port 80 with /healthz target group
-- Step 7: ECS Fargate service for the API (2-4 tasks, CPU autoscaling), DB_NODES wired to the 3 DB nodes
+- Step 7 (2a069e7): ECS Fargate service for the API (2-4 tasks, CPU autoscaling), DB_NODES wired to the 3 DB nodes
+- Step 8: CloudWatch dashboard (ECS, ALB latency and errors, DB node CPU and network, API logs by route)
