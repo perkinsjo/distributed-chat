@@ -17,4 +17,5 @@ Each step is one commit. When a step is done, add a line to the log with its com
 11. Testing: Locust, failure and partition tests
 
 ## Log
-- Step 1: branch created from ashutosh/rest-api, progress file added
+- Step 1 (e2ab852): branch created from ashutosh/rest-api, progress file added
+- Step 2: terraform folder with providers and base variables
