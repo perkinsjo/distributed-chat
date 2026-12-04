@@ -1,0 +1,20 @@
+# Infra Progress
+
+This file tracks the Terraform / AWS infrastructure work for the chat app.
+Each step is one commit. When a step is done, add a line to the log with its commit id.
+
+## Plan
+1. Branch sai/infra and this progress file
+2. Terraform setup (providers, variables, outputs)
+3. Network (VPC, subnets, security groups)
+4. ECR, log group, API image build
+5. DB nodes (3 EC2 with Postgres)
+6. Load balancer
+7. ECS service and autoscaling
+8. CloudWatch dashboard
+9. Terraform README
+10. Deploy and test in Learner Lab
+11. Testing: Locust, failure and partition tests
+
+## Log
+- Step 1: branch created from ashutosh/rest-api, progress file added
