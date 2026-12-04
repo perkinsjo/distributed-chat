@@ -44,3 +44,14 @@ resource "docker_registry_image" "api" {
   keep_remotely = true
   triggers      = { image_id = docker_image.api.image_id }
 }
+
+module "db_nodes" {
+  source            = "./modules/db_nodes"
+  service_name      = var.service_name
+  node_count        = var.db_node_count
+  instance_type     = var.db_instance_type
+  subnet_ids        = module.network.public_subnet_ids
+  subnet_cidrs      = module.network.public_subnet_cidrs
+  security_group_id = module.network.db_security_group_id
+  schema            = file("${path.module}/../api/schema.sql")
+}

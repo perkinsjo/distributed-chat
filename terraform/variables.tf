@@ -27,3 +27,13 @@ variable "log_retention_days" {
   type    = number
   default = 3
 }
+
+variable "db_node_count" {
+  type    = number
+  default = 3
+}
+
+variable "db_instance_type" {
+  type    = string
+  default = "t3.small"
+}
