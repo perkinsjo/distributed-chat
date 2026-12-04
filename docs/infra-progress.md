@@ -21,4 +21,5 @@ Each step is one commit. When a step is done, add a line to the log with its com
 - Step 2 (cda2aff): terraform folder with providers and base variables
 - Step 3 (11654fd): network module (VPC, 2 public subnets, security groups for ALB, ECS and DB)
 - Step 4 (c4b875a): ECR repo, log group, API image build and push
-- Step 5: 3 EC2 DB nodes running Postgres in Docker with fixed private IPs, schema loaded on first boot
+- Step 5 (18b9bc1): 3 EC2 DB nodes running Postgres in Docker with fixed private IPs, schema loaded on first boot
+- Step 6: ALB on port 80 with /healthz target group

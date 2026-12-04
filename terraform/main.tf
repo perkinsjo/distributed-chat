@@ -55,3 +55,12 @@ module "db_nodes" {
   security_group_id = module.network.db_security_group_id
   schema            = file("${path.module}/../api/schema.sql")
 }
+
+module "alb" {
+  source            = "./modules/alb"
+  service_name      = var.service_name
+  container_port    = var.container_port
+  vpc_id            = module.network.vpc_id
+  subnet_ids        = module.network.public_subnet_ids
+  security_group_id = module.network.alb_security_group_id
+}
