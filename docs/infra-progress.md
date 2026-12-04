@@ -19,4 +19,5 @@ Each step is one commit. When a step is done, add a line to the log with its com
 ## Log
 - Step 1 (e2ab852): branch created from ashutosh/rest-api, progress file added
 - Step 2 (cda2aff): terraform folder with providers and base variables
-- Step 3: network module (VPC, 2 public subnets, security groups for ALB, ECS and DB)
+- Step 3 (11654fd): network module (VPC, 2 public subnets, security groups for ALB, ECS and DB)
+- Step 4: ECR repo, log group, API image build and push
