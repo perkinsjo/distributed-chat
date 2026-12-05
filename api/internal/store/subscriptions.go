@@ -16,22 +16,22 @@ func (s *Store) Unsubscribe(ctx context.Context, roomID uuid.UUID, user string) 
 }
 
 func (s *Store) changeSubscription(ctx context.Context, roomID uuid.UUID, user string, want bool) error {
-	return s.inTx(ctx, func(ctx context.Context, tx pgx.Tx, node int16) error {
+	return s.inTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		if err := roomExists(ctx, tx, roomID); err != nil {
 			return err
 		}
-		return setSubscription(ctx, tx, node, roomID, user, want)
+		return setSubscription(ctx, tx, roomID, user, want)
 	})
 }
 
-func setSubscription(ctx context.Context, tx pgx.Tx, node int16, roomID uuid.UUID, user string, want bool) error {
+func setSubscription(ctx context.Context, tx pgx.Tx, roomID uuid.UUID, user string, want bool) error {
 	_, err := tx.Exec(ctx, `
 		INSERT INTO subscriptions (room_id, user_id, subscribed, origin_node)
-		VALUES ($1, $2, $3, $4)
+		VALUES ($1, $2, $3, `+originNode+`)
 		ON CONFLICT (room_id, user_id) DO UPDATE
 		SET subscribed = EXCLUDED.subscribed, origin_node = EXCLUDED.origin_node
 		WHERE subscriptions.subscribed IS DISTINCT FROM EXCLUDED.subscribed`,
-		roomID, user, want, node)
+		roomID, user, want)
 	return err
 }
 

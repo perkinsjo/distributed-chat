@@ -70,10 +70,12 @@ func New(c *Cluster) *Store { return &Store{cluster: c} }
 
 func Now() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }
 
-func (s *Store) inTx(ctx context.Context, fn func(ctx context.Context, tx pgx.Tx, node int16) error) error {
+const originNode = `(SELECT node_id FROM node_info)`
+
+func (s *Store) inTx(ctx context.Context, fn func(ctx context.Context, tx pgx.Tx) error) error {
 	return s.cluster.Do(ctx, func(ctx context.Context, n *Node) error {
 		return pgx.BeginFunc(ctx, n.Pool, func(tx pgx.Tx) error {
-			return fn(ctx, tx, n.ID)
+			return fn(ctx, tx)
 		})
 	})
 }
