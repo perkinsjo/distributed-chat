@@ -21,10 +21,12 @@ import (
 var ErrUnavailable = errors.New("no database node available")
 
 // Node is one Postgres leader plus its connection pool and last known health.
+// ID is the number from DB_NODES; it picks the home node and labels sync tokens.
 type Node struct {
-	ID      int16
-	Pool    *pgxpool.Pool
-	healthy atomic.Bool
+	ID       int16
+	Pool     *pgxpool.Pool
+	healthy  atomic.Bool
+	idWarned atomic.Bool // logged once that node_info.node_id != ID
 }
 
 func (n *Node) Healthy() bool { return n.healthy.Load() }
@@ -122,10 +124,14 @@ func (c *Cluster) RunHealthChecks(ctx context.Context, every time.Duration) {
 	}
 }
 
+// checkAll reads node_info on every node. A node that can't answer it (down, or no
+// schema yet) is marked down. A node_id that differs from the DB_NODES number is only
+// logged: writes still get the right origin_node, but the configs disagree.
 func (c *Cluster) checkAll(ctx context.Context) {
 	for _, n := range c.nodes {
 		pctx, cancel := context.WithTimeout(ctx, c.attemptTimeout)
-		err := n.Pool.Ping(pctx)
+		var dbID int16
+		err := n.Pool.QueryRow(pctx, `SELECT node_id FROM node_info`).Scan(&dbID)
 		cancel()
 		was := n.healthy.Swap(err == nil)
 		switch {
@@ -133,6 +139,9 @@ func (c *Cluster) checkAll(ctx context.Context) {
 			c.log.Warn("db node down", "node", n.ID, "err", err)
 		case !was && err == nil:
 			c.log.Info("db node up", "node", n.ID)
+		}
+		if err == nil && dbID != n.ID && !n.idWarned.Swap(true) {
+			c.log.Warn("db node_info.node_id does not match DB_NODES", "node", n.ID, "node_info", dbID)
 		}
 	}
 }
