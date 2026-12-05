@@ -1,0 +1,68 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func connectLocal(ctx context.Context) (*pgxpool.Pool, error) {
+	connString := "postgres://user:password@localhost:5432/chatdb?connect_timeout=5"
+
+	pool, err := pgxpool.New(ctx, connString)
+	if err != nil {
+		return nil, fmt.Errorf("local db: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("local db: %w", err)
+	}
+	return pool, nil
+}
+
+func getPeers() map[int16]string {
+	env := os.Getenv("PEERS")
+	peers := make(map[int16]string)
+	for _, entry := range strings.Split(env, ",") {
+		idStr, ip, ok := strings.Cut(entry, ":")
+		if !ok {
+			continue
+		}
+		id, err := strconv.ParseInt(strings.TrimSpace(idStr), 10, 16)
+		if err != nil {
+			continue
+		}
+		peers[int16(id)] = strings.TrimSpace(ip)
+	}
+	return peers
+}
+
+func connectPeers(ctx context.Context, nodes map[int16]string) (map[int16]*pgxpool.Pool, error) {
+	pools := make(map[int16]*pgxpool.Pool)
+	for id, ip := range nodes {
+		connString := fmt.Sprintf("postgres://user:password@%s:5432/chatdb?connect_timeout=5", ip)
+
+		cfg, err := pgxpool.ParseConfig(connString)
+		if err != nil {
+			for _, p := range pools {
+				p.Close()
+			}
+			return nil, fmt.Errorf("peer %s: %w", ip, err)
+		}
+		cfg.MaxConns = 1
+
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			for _, p := range pools {
+				p.Close()
+			}
+			return nil, fmt.Errorf("peer %s: %w", ip, err)
+		}
+		pools[id] = pool
+	}
+	return pools, nil
+}
