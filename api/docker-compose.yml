@@ -1,45 +1,25 @@
-# Local dev: 3 independent Postgres leaders + the Chat API.
-# The schema is ./schema.sql (next to this file); change the path if it moves.
-# Docker creates an empty directory if the path is missing, and Postgres then fails on init.
-# NOTE: without the sync workers (database component) the 3 nodes do NOT replicate,
-# so data written to db1 is invisible on db2/db3. That is why DB_PREFERRED_NODE pins
-# every user to node 1 here; on AWS, with sync running, leave it unset.
+# Local dev: Joseph's cluster (db1-db3 + sync1-sync3) plus the Chat API.
+# The databases, schema (db/schema.sql), node IDs and sync workers all come from the
+# repo-root docker-compose.yml, unchanged. This file only adds the API on top.
+# Needs Compose v2.20+ for `include`, and the root compose file from the sync-application branch.
+# Host ports: db1-db3 on 5441-5443, API on 8080.
+# Sync runs here, so users are spread over the nodes by per-user affinity, the same as on AWS.
 
-x-postgres: &postgres
-  image: postgres:16-alpine
-  environment:
-    POSTGRES_USER: chat
-    POSTGRES_PASSWORD: chat
-    POSTGRES_DB: chat
-  volumes:
-    - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-  healthcheck:
-    test: ["CMD-SHELL", "pg_isready -U chat -d chat"]
-    interval: 2s
-    timeout: 2s
-    retries: 20
+include:
+  - ../docker-compose.yml
 
 services:
-  db1:
-    <<: *postgres
-    ports: ["5433:5432"]
-  db2:
-    <<: *postgres
-    ports: ["5434:5432"]
-  db3:
-    <<: *postgres
-    ports: ["5435:5432"]
-
   api:
     build: .
     ports: ["8080:8080"]
     environment:
       PORT: "8080"
-      DB_NODES: "1=postgres://chat:chat@db1:5432/chat?sslmode=disable,2=postgres://chat:chat@db2:5432/chat?sslmode=disable,3=postgres://chat:chat@db3:5432/chat?sslmode=disable"
-      DB_PREFERRED_NODE: "1" # local only (no sync); unset on ECS -> per-user affinity
+      # Each number before "=" must equal that database's node_info.node_id (its NODE_ID).
+      DB_NODES: "1=postgres://user:password@db1:5432/chatdb?sslmode=disable,2=postgres://user:password@db2:5432/chatdb?sslmode=disable,3=postgres://user:password@db3:5432/chatdb?sslmode=disable"
       DB_ATTEMPT_TIMEOUT: "2s"
       DB_HEALTH_INTERVAL: "2s"
       LOG_LEVEL: "info"
+    networks: [chatnet]
     depends_on:
       db1: { condition: service_healthy }
       db2: { condition: service_healthy }
