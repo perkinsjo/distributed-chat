@@ -9,8 +9,8 @@ import (
 )
 
 type DBNode struct {
-	ID  int16  // origin_node value written into rows created through this node
-	DSN string // postgres://user:pass@host:5432/chat
+	ID  int16  // must equal that database's node_info.node_id; picks home nodes, labels sync tokens
+	DSN string // postgres://user:password@host:5432/chatdb
 }
 
 type Config struct {
@@ -40,7 +40,7 @@ func Load() (Config, error) {
 
 	raw := os.Getenv("DB_NODES")
 	if raw == "" {
-		return c, fmt.Errorf("DB_NODES is required, e.g. 1=postgres://chat:chat@localhost:5432/chat")
+		return c, fmt.Errorf("DB_NODES is required, e.g. 1=postgres://user:password@localhost:5441/chatdb")
 	}
 	seen := map[int16]bool{}
 	for _, part := range strings.Split(raw, ",") {

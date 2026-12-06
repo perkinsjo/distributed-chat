@@ -17,13 +17,13 @@ func scanRoom(row pgx.Row) (Room, error) {
 }
 
 func (s *Store) CreateRoom(ctx context.Context, in Room) (out Room, created bool, err error) {
-	err = s.inTx(ctx, func(ctx context.Context, tx pgx.Tx, node int16) error {
+	err = s.inTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		out, err = scanRoom(tx.QueryRow(ctx, `
 			INSERT INTO rooms (id, name, created_by, created_at, origin_node)
-			VALUES ($1, $2, $3, $4, $5)
+			VALUES ($1, $2, $3, $4, `+originNode+`)
 			ON CONFLICT (id) DO NOTHING
 			RETURNING `+roomCols,
-			in.ID, in.Name, in.CreatedBy, in.CreatedAt, node))
+			in.ID, in.Name, in.CreatedBy, in.CreatedAt))
 
 		if errors.Is(err, pgx.ErrNoRows) { // ID already taken: idempotent retry or conflict?
 			created = false
@@ -40,7 +40,7 @@ func (s *Store) CreateRoom(ctx context.Context, in Room) (out Room, created bool
 			return err
 		}
 		created = true
-		return setSubscription(ctx, tx, node, in.ID, in.CreatedBy, true)
+		return setSubscription(ctx, tx, in.ID, in.CreatedBy, true)
 	})
 	return out, created, err
 }

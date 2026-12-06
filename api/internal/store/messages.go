@@ -18,16 +18,16 @@ func scanMessage(row pgx.Row) (Message, error) {
 }
 
 func (s *Store) SendMessage(ctx context.Context, in Message) (out Message, created bool, err error) {
-	err = s.inTx(ctx, func(ctx context.Context, tx pgx.Tx, node int16) error {
+	err = s.inTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		if err := roomExists(ctx, tx, in.RoomID); err != nil {
 			return err
 		}
 		out, err = scanMessage(tx.QueryRow(ctx, `
 			INSERT INTO messages (id, room_id, sender, body, created_at, origin_node)
-			VALUES ($1, $2, $3, $4, $5, $6)
+			VALUES ($1, $2, $3, $4, $5, `+originNode+`)
 			ON CONFLICT (id) DO NOTHING
 			RETURNING `+messageCols,
-			in.ID, in.RoomID, in.Sender, in.Body, in.CreatedAt, node))
+			in.ID, in.RoomID, in.Sender, in.Body, in.CreatedAt))
 
 		if errors.Is(err, pgx.ErrNoRows) {
 			created = false
@@ -44,7 +44,7 @@ func (s *Store) SendMessage(ctx context.Context, in Message) (out Message, creat
 			return err
 		}
 		created = true
-		return setSubscription(ctx, tx, node, in.RoomID, in.Sender, true)
+		return setSubscription(ctx, tx, in.RoomID, in.Sender, true)
 	})
 	return out, created, err
 }

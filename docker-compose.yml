@@ -1,0 +1,71 @@
+# Local test cluster: three Postgres nodes, each with its own sync worker.
+# Lives at the repository root; db/docker-compose.yml (single database) is separate.
+# No volumes: data is discarded with `docker compose down`, so every run starts clean.
+# Each worker shares its database's network namespace, so it reaches its own
+# database at localhost (like EC2) and is cut off along with it in a partition.
+#
+#   docker compose up --build
+#   docker network disconnect chatnet db3    # partition node 3
+#   docker network connect chatnet db3       # heal
+
+x-db: &db
+  image: postgres:18
+  environment: &db-env
+    POSTGRES_USER: user
+    POSTGRES_PASSWORD: password
+    POSTGRES_DB: chatdb
+  volumes: &db-init
+    - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    - ./db/init/02-node-id.sh:/docker-entrypoint-initdb.d/02-node-id.sh:ro
+  healthcheck:
+    test: ["CMD", "pg_isready", "-U", "user", "-d", "chatdb"]
+    interval: 2s
+    retries: 15
+  networks: [chatnet]
+
+x-sync: &sync
+  build: ./syncer
+  restart: unless-stopped
+
+services:
+  db1:
+    <<: *db
+    container_name: db1
+    environment: { <<: *db-env, NODE_ID: "1" }
+    ports: ["5441:5432"]
+  db2:
+    <<: *db
+    container_name: db2
+    environment: { <<: *db-env, NODE_ID: "2" }
+    ports: ["5442:5432"]
+  db3:
+    <<: *db
+    container_name: db3
+    environment: { <<: *db-env, NODE_ID: "3" }
+    ports: ["5443:5432"]
+
+  sync1:
+    <<: *sync
+    network_mode: "service:db1"
+    environment:
+      NODE_ID: "1"
+      PEERS: "2:db2,3:db3"
+    depends_on: { db1: { condition: service_healthy } }
+  sync2:
+    <<: *sync
+    network_mode: "service:db2"
+    environment:
+      NODE_ID: "2"
+      PEERS: "1:db1,3:db3"
+    depends_on: { db2: { condition: service_healthy } }
+  sync3:
+    <<: *sync
+    network_mode: "service:db3"
+    environment:
+      NODE_ID: "3"
+      PEERS: "1:db1,2:db2"
+    depends_on: { db3: { condition: service_healthy } }
+
+networks:
+  chatnet:
+    name: chatnet
