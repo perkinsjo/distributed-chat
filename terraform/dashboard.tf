@@ -93,6 +93,15 @@ resource "aws_cloudwatch_dashboard" "main" {
           region = var.aws_region, view = "table"
           query  = "SOURCE '${local.log_group}' | filter ispresent(route) | stats count(*) as requests, pct(duration_ms, 50) as p50, pct(duration_ms, 95) as p95, pct(duration_ms, 99) as p99 by route"
         }
+      },
+      {
+        # when each API task saw a DB node go down or come back
+        type = "log", x = 0, y = 18, width = 24, height = 6
+        properties = {
+          title  = "DB node down / up, as seen by the API"
+          region = var.aws_region, view = "table"
+          query  = "SOURCE '${local.log_group}' | filter msg like /db node (down|up|marked down)/ | sort @timestamp desc | display @timestamp, msg, node, err, @logStream | limit 50"
+        }
       }
     ]
   })

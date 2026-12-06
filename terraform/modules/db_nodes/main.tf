@@ -33,7 +33,8 @@ resource "aws_instance" "node" {
     volume_type = "gp3"
   }
 
-  user_data = templatefile("${path.module}/user_data.sh.tpl", {
+  # CRLF from a Windows checkout would break the script on EC2
+  user_data = replace(templatefile("${path.module}/user_data.sh.tpl", {
     node_id         = count.index + 1
     peers           = local.peers
     schema          = var.schema
@@ -41,10 +42,14 @@ resource "aws_instance" "node" {
     db_user         = var.db_user
     db_password     = random_password.db.result
     max_connections = var.max_connections
-  })
-  user_data_replace_on_change = true
+  }), "\r\n", "\n")
 
   tags = {
     Name = "${var.service_name}-db-${count.index + 1}"
+  }
+
+  # a new AMI or schema edit must not replace (and wipe) the nodes; see README to rebuild
+  lifecycle {
+    ignore_changes = [ami, user_data]
   }
 }

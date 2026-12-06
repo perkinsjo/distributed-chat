@@ -1,0 +1,144 @@
+# Terraform: AWS deployment
+
+Deploys the chat system to AWS Learner Lab (us-east-1):
+
+| Piece | What Terraform creates |
+|---|---|
+| Network | VPC `10.0.0.0/16`, two public subnets in two AZs, internet gateway, security groups |
+| Chat API | ECR repo, image built from `../api`, ECS Fargate service (2–4 tasks, CPU autoscaling) |
+| Load balancer | ALB on port 80, health check on `/healthz` |
+| Database | 3 EC2 nodes running Postgres 16 in Docker, fixed private IPs, schema loaded on first boot |
+| Observability | CloudWatch log group for the API, one dashboard |
+
+Security groups: the ALB is open on port 80; API tasks only accept traffic from the ALB;
+Postgres (5432) only accepts the API tasks and the other DB nodes; SSH (22) only accepts `my_ip_cidr`.
+
+## Prerequisites
+
+Works the same on Windows, macOS and Linux.
+
+- Terraform 1.5 or newer
+- Docker running locally (Terraform builds and pushes the API image)
+- AWS Learner Lab started, with its credentials in `~/.aws/credentials`
+  (AWS Details → AWS CLI → copy into the `[default]` profile). They expire with the lab
+  session (about 4 hours), so refresh them before each `apply`/`destroy`.
+- For SSH: the Learner Lab key (AWS Details → Download PEM, `labsuser.pem`)
+
+On Apple Silicon Macs the image is built for `linux/amd64` through emulation, so the first
+build is slower; that is expected.
+
+## Deploy
+
+```sh
+cd terraform
+cp terraform.tfvars.example terraform.tfvars   # then set my_ip_cidr
+terraform init
+terraform plan        # read it: anything that says "must be replaced" on a DB node loses data
+terraform apply
+```
+
+The first apply takes about 5–10 minutes. API tasks may restart once or twice while the
+DB nodes finish booting (Docker install and initdb); that settles on its own.
+
+Outputs:
+
+| Output | Use |
+|---|---|
+| `alb_url` | Base URL of the API, e.g. `curl $(terraform output -raw alb_url)/healthz` |
+| `dashboard_url` | CloudWatch dashboard |
+| `db_node_public_ips` | SSH targets |
+| `db_node_private_ips` | Addresses the API and sync use |
+| `ecs_cluster_name`, `ecs_service_name` | For `aws ecs` commands |
+
+Redeploying the API after a code change is just `terraform apply`: the image is rebuilt
+when a build input changes (non-test `.go` files, `go.mod`, `go.sum`, `Dockerfile`), and
+ECS rolls out the new digest. Edits to docs, tests, scripts or compose files in `../api`
+do not rebuild or restart the API, so they are safe during an experiment. If the API ever
+needs a new build input (for example `go:embed` files), add it to `api_build_inputs` in
+`main.tf`.
+
+For scalability experiments, task size is set with `api_cpu` / `api_memory` and the task
+range with `min_capacity` / `max_capacity` in `terraform.tfvars`.
+
+## Deploying from a different machine
+
+Terraform state (`terraform.tfstate`) is kept locally on the machine that ran `apply`
+and is git-ignored. It is the only record of what was created. Each teammate's Learner Lab
+is a separate AWS account, so:
+
+- **Deploying into your own lab:** just follow the steps above on your machine.
+- **Taking over someone else's running deployment** (same lab account): copy their
+  `terraform/terraform.tfstate` to your machine first. Without it, `apply` tries to create
+  everything again and fails with "already exists" errors (ECR repo, ALB, target group,
+  log group); `destroy` would not know what to delete.
+- **Simplest handover:** the current owner runs `terraform destroy`, the next person runs
+  `terraform apply` in their own lab.
+
+Never run `apply` for the same lab account from two machines at the same time.
+
+## Working with the DB nodes
+
+```sh
+ssh -i labsuser.pem ec2-user@<db_node_public_ip>
+sudo docker ps
+sudo docker exec -it postgres psql -U chat chat
+```
+
+Bootstrap output is in `/var/log/cloud-init-output.log` on each node.
+Postgres logs are on the node: `sudo docker logs postgres`.
+The dashboard lists when the API saw each DB node go down and come back, which is the
+timeline for DB failure experiments.
+
+Simple node failure for experiments:
+
+```sh
+sudo docker stop postgres    # node down
+sudo docker start postgres   # node back
+```
+
+Stopping the EC2 instance also works; the data volume survives a stop/start.
+
+## Rebuilding DB nodes
+
+Terraform deliberately ignores changes to a DB node's AMI and user data, so a new
+Amazon Linux release or an edit to `api/schema.sql` never replaces nodes (and deletes their
+data) as a side effect of `apply`. The schema is only loaded on a node's first boot.
+
+To apply a new schema, or to start from empty databases, replace the nodes explicitly:
+
+```sh
+terraform apply \
+  -replace='module.db_nodes.aws_instance.node[0]' \
+  -replace='module.db_nodes.aws_instance.node[1]' \
+  -replace='module.db_nodes.aws_instance.node[2]'
+```
+
+Replaced nodes keep their private IPs, so the API config does not change.
+
+## Tear down
+
+```sh
+terraform destroy
+```
+
+Do this at the end of every session: Learner Lab budget is limited, and the ECR repo,
+log group and dashboard are all deleted with it.
+
+## Troubleshooting
+
+- **API tasks keep restarting for more than ~10 minutes after the first apply.** Check
+  `/healthz` (it lists each DB node) and the DB nodes' `cloud-init-output.log`.
+- **`Cannot connect to the Docker daemon`.** Start Docker Desktop. With Colima, Rancher
+  Desktop or Podman, set `DOCKER_HOST` to that engine's socket before `terraform apply`.
+- **`error getting credentials` / `ExpiredToken`.** The Learner Lab session expired; refresh
+  `~/.aws/credentials`.
+- **`.terraform.lock.hcl` changed after `terraform init`.** Terraform added checksums for
+  your OS; that is normal and safe to commit.
+
+## Not deployed yet
+
+These depend on work in other components and will be added once it lands:
+
+- **Sync worker on each DB node.** Placeholder at the end of `modules/db_nodes/user_data.sh.tpl`.
+- **Per-node `node_info.node_id`.** Needed by the newer schema on `ashutosh/rest-api`.
+- **Replication-lag widget** on the dashboard, from metrics or logs the sync worker emits.

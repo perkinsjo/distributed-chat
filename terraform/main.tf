@@ -23,9 +23,15 @@ module "logging" {
 
 locals {
   api_dir = "${path.module}/../api"
+
+  # only files that go into the image, so docs/tests/scripts edits don't redeploy
+  api_build_inputs = concat(
+    ["Dockerfile", "go.mod", "go.sum"],
+    [for f in fileset(local.api_dir, "**/*.go") : f if !endswith(f, "_test.go")],
+  )
 }
 
-# rebuilds the image whenever any file in api/ changes
+# rebuilds the image whenever a build input changes
 resource "docker_image" "api" {
   name = "${module.ecr.repository_url}:latest"
 
@@ -34,8 +40,11 @@ resource "docker_image" "api" {
     platform = "linux/amd64"
   }
 
+  # CRLF stripped so Windows and macOS/Linux checkouts hash the same
   triggers = {
-    src = sha1(join("", [for f in fileset(local.api_dir, "**") : filesha1("${local.api_dir}/${f}")]))
+    src = sha1(join("", [
+      for f in local.api_build_inputs : "${f}:${sha1(replace(file("${local.api_dir}/${f}"), "\r\n", "\n"))}"
+    ]))
   }
 }
 
@@ -87,6 +96,8 @@ module "ecs" {
   task_role_arn      = data.aws_iam_role.lab_role.arn
   log_group_name     = module.logging.log_group_name
   ecs_count          = var.ecs_count
+  cpu                = tostring(var.api_cpu)
+  memory             = tostring(var.api_memory)
   region             = var.aws_region
   target_group_arn   = module.alb.target_group_arn
 

@@ -43,6 +43,17 @@ variable "ecs_count" {
   default = 2
 }
 
+# API task size, must be a valid Fargate pair (256/512, 512/1024, 1024/2048)
+variable "api_cpu" {
+  type    = number
+  default = 256
+}
+
+variable "api_memory" {
+  type    = number
+  default = 512
+}
+
 variable "min_capacity" {
   type    = number
   default = 2
