@@ -1,9 +1,14 @@
-# Local dev: Joseph's cluster (db1-db3 + sync1-sync3) plus the Chat API.
+# Local dev: Joseph's cluster (db1-db3 + sync1-sync3) plus the Chat API and the frontend.
+# Start it with `make up` in the repo root.
 # The databases, schema (db/schema.sql), node IDs and sync workers all come from the
-# repo-root docker-compose.yml, unchanged. This file only adds the API on top.
+# repo-root docker-compose.yml, unchanged. This file only adds api and web on top.
 # Needs Compose v2.20+ for `include`, and the root compose file from the sync-application branch.
-# Host ports: db1-db3 on 5441-5443, API on 8080.
+# Host ports: db1-db3 on 5441-5443, API on 8080, web on 3000 (or WEB_PORT).
 # Sync runs here, so users are spread over the nodes by per-user affinity, the same as on AWS.
+
+# Same project name as `docker compose up` in the repo root (named after the folder), so both
+# manage the same db and sync containers instead of fighting over their names.
+name: distributed-chat
 
 include:
   - ../docker-compose.yml
@@ -24,3 +29,11 @@ services:
       db1: { condition: service_healthy }
       db2: { condition: service_healthy }
       db3: { condition: service_healthy }
+
+  web:
+    build: ../web
+    ports: ["${WEB_PORT:-3000}:3000"]
+    environment:
+      API_URL: "http://api:8080"
+    networks: [chatnet]
+    depends_on: [api]

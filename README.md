@@ -13,7 +13,7 @@ Example: Node A is syncing with Node B
     3. Node A writes these messages to it's own `messages` table, and updates the `sync_state` with the new latest message
     4. Repeat process for rooms and subscriptions
 
-Each node loops through this process for each peer node, then pauses 1 second between before syncing again
+Each node runs this process in a separate loop for each peer node, pausing 1 second before syncing with that peer again. Reads from a peer time out after 10 seconds, and an unreachable peer does not hold up the others
 
 ### Configuration
 Syncers are currently configured via environment vars:

@@ -32,17 +32,17 @@ services:
     <<: *db
     container_name: db1
     environment: { <<: *db-env, NODE_ID: "1" }
-    ports: ["5441:5432"]
+    ports: ["127.0.0.1:5441:5432"]
   db2:
     <<: *db
     container_name: db2
     environment: { <<: *db-env, NODE_ID: "2" }
-    ports: ["5442:5432"]
+    ports: ["127.0.0.1:5442:5432"]
   db3:
     <<: *db
     container_name: db3
     environment: { <<: *db-env, NODE_ID: "3" }
-    ports: ["5443:5432"]
+    ports: ["127.0.0.1:5443:5432"]
 
   sync1:
     <<: *sync
