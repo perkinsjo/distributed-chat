@@ -12,7 +12,9 @@ import {
   DatabaseIcon,
   InfoIcon,
   PlusIcon,
+  SearchIcon,
 } from "./icons";
+import RoomStats from "./RoomStats";
 
 type Props = {
   room?: Room;
@@ -20,6 +22,8 @@ type Props = {
   subscribed?: boolean;
   busy: boolean;
   onToggle: () => void;
+  searching: boolean;
+  onToggleSearch: () => void;
   syncToken?: string;
   syncError?: string;
   notice?: string;
@@ -77,6 +81,16 @@ export default function RoomHeader(p: Props) {
             </span>
           )}
 
+          <button
+            className="icon-btn"
+            aria-label="Search messages"
+            aria-pressed={p.searching}
+            title="Search messages"
+            onClick={p.onToggleSearch}
+          >
+            <SearchIcon />
+          </button>
+
           <div className="popover-anchor" ref={anchor}>
             <button
               className="btn btn--ghost"
@@ -93,7 +107,15 @@ export default function RoomHeader(p: Props) {
               </span>
             </button>
             {showSubs && (
-              <div className="popover" role="dialog" aria-label="Subscribers">
+              <div className="popover" role="dialog" aria-label="Room details">
+                <p className="popover__title">Room stats</p>
+                {p.room && (
+                  <RoomStats
+                    roomId={p.room.id}
+                    refreshKey={p.syncToken}
+                    onPick={() => setShowSubs(false)}
+                  />
+                )}
                 <p className="popover__title">Subscribers</p>
                 {count === 0 && <p className="popover__empty">Nobody yet</p>}
                 <ul>

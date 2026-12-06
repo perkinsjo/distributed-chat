@@ -75,6 +75,19 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func (s *Server) roomStats(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathRoomID(r)
+	if err != nil {
+		return err
+	}
+	stats, err := s.store.GetRoomStats(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, stats)
+	return nil
+}
+
 // ---------- messages ----------
 
 type sendMessageRequest struct {
@@ -153,6 +166,23 @@ func (s *Server) listMessages(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func (s *Server) getMessage(w http.ResponseWriter, r *http.Request) error {
+	roomID, err := pathRoomID(r)
+	if err != nil {
+		return err
+	}
+	id, err := pathMessageID(r)
+	if err != nil {
+		return err
+	}
+	msg, err := s.store.GetMessage(r.Context(), roomID, id)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, msg)
+	return nil
+}
+
 // ---------- subscriptions ----------
 
 func (s *Server) subscribe(w http.ResponseWriter, r *http.Request) error {
@@ -186,6 +216,32 @@ func (s *Server) listSubscribers(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"subscribers": users})
+	return nil
+}
+
+func (s *Server) inbox(w http.ResponseWriter, r *http.Request) error {
+	page, err := parsePage(r, false)
+	if err != nil {
+		return err
+	}
+	rooms, more, err := s.store.Inbox(r.Context(), userFrom(r), page)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rooms": nonNil(rooms), "has_more": more})
+	return nil
+}
+
+func (s *Server) mentions(w http.ResponseWriter, r *http.Request) error {
+	page, err := parsePage(r, false)
+	if err != nil {
+		return err
+	}
+	mentions, more, err := s.store.Mentions(r.Context(), userFrom(r), page)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"mentions": nonNil(mentions), "has_more": more})
 	return nil
 }
 

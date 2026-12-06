@@ -17,7 +17,22 @@ export type Message = {
   created_at: string;
 };
 
+export type RoomStats = {
+  room: Room;
+  message_count: number;
+  subscriber_count: number;
+  last_message: Message | null;
+};
+
 export type RoomList = { rooms: Room[]; has_more: boolean };
+
+export type InboxEntry = { room: Room; last_message: Message | null };
+
+export type InboxList = { rooms: InboxEntry[]; has_more: boolean };
+
+export type Mention = { room: Room; message: Message };
+
+export type MentionList = { mentions: Mention[]; has_more: boolean };
 
 export type MessageList = {
   messages: Message[];
@@ -36,6 +51,7 @@ export type ErrorCode =
   | "missing_identity"
   | "invalid_cursor"
   | "room_not_found"
+  | "message_not_found"
   | "id_conflict"
   | "sync_token_expired"
   | "unavailable"
@@ -114,10 +130,28 @@ async function call<T>(
 export const api = {
   listRooms: (
     user: string,
-    q: { subscribed?: boolean; limit?: number; before?: string },
+    q: { q?: string; subscribed?: boolean; limit?: number; before?: string },
     signal?: AbortSignal,
   ) =>
     call<RoomList>(user, "GET", "/rooms", { query: q, signal }).then(
+      (r) => r.data,
+    ),
+
+  inbox: (
+    user: string,
+    q: { q?: string; limit?: number; before?: string },
+    signal?: AbortSignal,
+  ) =>
+    call<InboxList>(user, "GET", "/me/rooms", { query: q, signal }).then(
+      (r) => r.data,
+    ),
+
+  mentions: (
+    user: string,
+    q: { q?: string; limit?: number; before?: string },
+    signal?: AbortSignal,
+  ) =>
+    call<MentionList>(user, "GET", "/me/mentions", { query: q, signal }).then(
       (r) => r.data,
     ),
 
@@ -127,14 +161,35 @@ export const api = {
   getRoom: (user: string, roomId: string, signal?: AbortSignal) =>
     call<Room>(user, "GET", `/rooms/${roomId}`, { signal }).then((r) => r.data),
 
+  roomStats: (user: string, roomId: string, signal?: AbortSignal) =>
+    call<RoomStats>(user, "GET", `/rooms/${roomId}/stats`, { signal }).then(
+      (r) => r.data,
+    ),
+
   listMessages: (
     user: string,
     roomId: string,
-    q: { limit?: number; before?: string; after?: string; since?: string },
+    q: {
+      q?: string;
+      limit?: number;
+      before?: string;
+      after?: string;
+      since?: string;
+    },
     signal?: AbortSignal,
   ) =>
     call<MessageList>(user, "GET", `/rooms/${roomId}/messages`, {
       query: q,
+      signal,
+    }).then((r) => r.data),
+
+  getMessage: (
+    user: string,
+    roomId: string,
+    id: string,
+    signal?: AbortSignal,
+  ) =>
+    call<Message>(user, "GET", `/rooms/${roomId}/messages/${id}`, {
       signal,
     }).then((r) => r.data),
 
@@ -225,6 +280,8 @@ export function describe(e: unknown): string {
         return "No database node is reachable right now.";
       case "room_not_found":
         return "Room not found. If it was just created, it may still be syncing.";
+      case "message_not_found":
+        return "That message isn't here. If it was just sent, it may still be syncing.";
       default:
         return e.message;
     }

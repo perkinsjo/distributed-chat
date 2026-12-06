@@ -42,6 +42,9 @@ func TestParsePage(t *testing.T) {
 		{"since=v1.1.42", "", 50},
 		{"since=garbage", api.CodeInvalidCursor, 0},
 		{"since=v1.1.42&before=" + v7, api.CodeInvalidCursor, 0},
+		{"q=hello&before=" + v7, "", 50},
+		{"q=" + strings.Repeat("a", 101), api.CodeInvalidRequest, 0},
+		{"q=hello&since=v1.1.42", api.CodeInvalidRequest, 0},
 	}
 	for _, c := range cases {
 		p, err := api.ParsePage(httptest.NewRequest("GET", "/x?"+c.query, nil), true)

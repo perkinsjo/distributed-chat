@@ -5,15 +5,18 @@
 // itself with data-* attributes (mine, grouped, status, late); globals.css §6 styles them.
 
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
+import Link from "next/link";
 import type { Item } from "@/lib/timeline";
 import { formatDay, formatDuration, formatTime } from "@/lib/format";
 import { Avatar } from "./Avatar";
 import { AlertIcon, ClockIcon, MessageIcon, RetryIcon } from "./icons";
+import MessageText from "./MessageText";
 import State from "./State";
 
 type Props = {
   me: string;
   items: Item[];
+  focus?: { id: string }; // scroll to this message; a new object scrolls again
   hasOlder: boolean;
   loadingOlder: boolean;
   onLoadOlder: () => void;
@@ -25,6 +28,7 @@ const GROUP_MS = 5 * 60_000;
 export default function MessageList({
   me,
   items,
+  focus,
   hasOlder,
   loadingOlder,
   onLoadOlder,
@@ -51,6 +55,24 @@ export default function MessageList({
     }
     prev.current = { first, last, height: el.scrollHeight };
   }, [items, me]);
+
+  // After the effect above, so it wins over "stay at the bottom".
+  useLayoutEffect(() => {
+    if (!focus) return;
+    const row = ref.current?.querySelector(`[data-message-id="${focus.id}"]`);
+    if (!row) return;
+    atBottom.current = false;
+    row.scrollIntoView({ block: "center" });
+    row.animate(
+      [
+        {
+          backgroundColor: "color-mix(in srgb, var(--accent) 28%, transparent)",
+        },
+        { backgroundColor: "transparent" },
+      ],
+      2500,
+    );
+  }, [focus]);
 
   const empty = items.length === 0;
   useEffect(() => {
@@ -114,6 +136,7 @@ export default function MessageList({
               )}
               <MessageRow
                 m={m}
+                me={me}
                 grouped={grouped}
                 mine={m.sender === me}
                 onRetry={onRetry}
@@ -128,11 +151,13 @@ export default function MessageList({
 
 function MessageRow({
   m,
+  me,
   grouped,
   mine,
   onRetry,
 }: {
   m: Item;
+  me: string;
   grouped: boolean;
   mine: boolean;
   onRetry: (id: string) => void;
@@ -156,13 +181,20 @@ function MessageRow({
         {!grouped && (
           <div className="msg__head">
             <span className="msg__sender">{mine ? "You" : m.sender}</span>
-            <time className="msg__time" dateTime={m.created_at}>
-              {formatTime(m.created_at)}
-            </time>
+            <Link
+              href={`/rooms/${m.room_id}?m=${m.id}`}
+              className="msg__time"
+              title="Link to this message"
+              prefetch={false}
+              replace
+              scroll={false}
+            >
+              <time dateTime={m.created_at}>{formatTime(m.created_at)}</time>
+            </Link>
           </div>
         )}
         <div className="bubble" title={formatTime(m.created_at)}>
-          {m.body}
+          <MessageText body={m.body} me={me} />
         </div>
         {late && (
           <p

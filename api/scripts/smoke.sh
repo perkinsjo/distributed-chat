@@ -99,6 +99,40 @@ check "subscribe carol -> 204"                        204 -X PUT -H 'X-User-ID: 
 check "subscribe carol again -> 204"                  204 -X PUT -H 'X-User-ID: carol' "$BASE/rooms/$ROOM/subscription"
 check "subscribe unknown room -> 404"                 404 -X PUT -H 'X-User-ID: carol' "$BASE/rooms/$(uuid7)/subscription"
 
+echo "== search, one message, stats, inbox, mentions"
+TAG=$(uuid7); TAG=${TAG: -12} # unique text, so earlier runs don't match
+R2=$(uuid7)
+check "create room 'Deals 50% <tag>' -> 201"          201 -X POST "${J[@]}" -H 'X-User-ID: alice' -d "{\"id\":\"$R2\",\"name\":\"Deals 50% $TAG\"}" "$BASE/rooms"
+S1=$(uuid7)
+check "carol mentions alice -> 201"                   201 -X POST "${J[@]}" -H 'X-User-ID: carol' -d "{\"id\":\"$S1\",\"body\":\"Hello @alice $TAG\"}" "$BASE/rooms/$R2/messages"
+S2=$(uuid7)
+check "alice replies -> 201"                          201 -X POST "${J[@]}" -H 'X-User-ID: alice' -d "{\"id\":\"$S2\",\"body\":\"all good\"}" "$BASE/rooms/$R2/messages"
+check "search rooms, any case -> 200"                 200 -H 'X-User-ID: bob' "$BASE/rooms?q=deals%2050%25%20$TAG"
+[[ "$BODY" == *"$R2"* && "$BODY" != *"$ROOM"* ]] && echo "       only the matching room ✓" || { echo "       FAIL room search: $BODY"; FAIL=$((FAIL+1)); }
+check "a typed % is not a wildcard -> 200"            200 -H 'X-User-ID: bob' "$BASE/rooms?q=deals%25$TAG"
+[[ "$BODY" == *'"rooms":[]'* ]] && echo "       no match ✓" || { echo "       FAIL wildcard: $BODY"; FAIL=$((FAIL+1)); }
+check "q over 100 characters -> 400"                  400 -H 'X-User-ID: bob' "$BASE/rooms?q=$(printf 'a%.0s' {1..101})"
+check "search messages -> 200"                        200 -H 'X-User-ID: bob' "$BASE/rooms/$R2/messages?q=HELLO"
+[[ "$BODY" == *"$S1"* && "$BODY" != *"$S2"* && "$BODY" != *sync_token* ]] && echo "       only the match, no sync_token ✓" || { echo "       FAIL message search: $BODY"; FAIL=$((FAIL+1)); }
+check "q + since -> 400"                              400 -H 'X-User-ID: bob' "$BASE/rooms/$R2/messages?q=hello&since=$TOKEN"
+check "get one message -> 200"                        200 -H 'X-User-ID: bob' "$BASE/rooms/$R2/messages/$S1"
+check "message from another room -> 404"              404 -H 'X-User-ID: bob' "$BASE/rooms/$ROOM/messages/$S1"
+[[ "$BODY" == *message_not_found* ]] && echo "       message_not_found ✓" || { echo "       FAIL: $BODY"; FAIL=$((FAIL+1)); }
+check "message in unknown room -> 404"                404 -H 'X-User-ID: bob' "$BASE/rooms/$(uuid7)/messages/$S1"
+[[ "$BODY" == *room_not_found* ]] && echo "       room_not_found ✓" || { echo "       FAIL: $BODY"; FAIL=$((FAIL+1)); }
+check "bad message id -> 400"                         400 -H 'X-User-ID: bob' "$BASE/rooms/$R2/messages/abc"
+check "room stats -> 200"                             200 -H 'X-User-ID: bob' "$BASE/rooms/$R2/stats"
+[[ "$BODY" == *'"message_count":2,"subscriber_count":2,'*"$S2"* ]] && echo "       2 messages, 2 subscribers, last message ✓" || { echo "       FAIL stats: $BODY"; FAIL=$((FAIL+1)); }
+check "stats of unknown room -> 404"                  404 -H 'X-User-ID: bob' "$BASE/rooms/$(uuid7)/stats"
+check "inbox, newest activity first -> 200"           200 -H 'X-User-ID: alice' "$BASE/me/rooms?limit=1"
+[[ "$BODY" == *"$R2"*"$S2"* ]] && echo "       room with its last message ✓" || { echo "       FAIL inbox: $BODY"; FAIL=$((FAIL+1)); }
+check "inbox, next page -> 200"                       200 -H 'X-User-ID: alice' "$BASE/me/rooms?limit=1&before=$S2"
+[[ "$BODY" == *"$ROOM"*"$M4"* ]] && echo "       the room before it ✓" || { echo "       FAIL inbox page: $BODY"; FAIL=$((FAIL+1)); }
+check "alice's mentions -> 200"                       200 -H 'X-User-ID: alice' "$BASE/me/mentions?limit=1"
+[[ "$BODY" == *"$R2"*"$S1"* ]] && echo "       carol's message, with its room ✓" || { echo "       FAIL mentions: $BODY"; FAIL=$((FAIL+1)); }
+check "carol's mentions -> 200"                       200 -H 'X-User-ID: carol' "$BASE/me/mentions?q=$TAG"
+[[ "$BODY" == *'"mentions":[]'* ]] && echo "       none ✓" || { echo "       FAIL mentions: $BODY"; FAIL=$((FAIL+1)); }
+
 echo
 echo "passed: $PASS  failed: $FAIL"
 [[ $FAIL -eq 0 ]]

@@ -34,6 +34,7 @@ tags:
   - name: rooms
   - name: messages
   - name: subscriptions
+  - name: me
   - name: realtime
   - name: health
 
@@ -81,6 +82,7 @@ paths:
           schema:
             type: boolean
             default: false
+        - $ref: "#/components/parameters/Search"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Before"
       responses:
@@ -116,6 +118,28 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
 
+  /rooms/{roomId}/stats:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    get:
+      tags: [rooms]
+      operationId: getRoomStats
+      summary: Get a room's message count, subscriber count and last message
+      description: The numbers are one database replica's view, so they can briefly lag behind another's.
+      responses:
+        "200":
+          description: The room and its numbers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomStats"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
   /rooms/{roomId}/messages:
     parameters:
       - $ref: "#/components/parameters/RoomId"
@@ -128,8 +152,10 @@ paths:
         `before` pages backward through history; `after` returns messages newer than the given ID
         (used to catch up after reconnecting). `since` returns messages that arrived after a
         `sync_token`, including ones that sync delivered late with older IDs. `before`, `after`
-        and `since` are mutually exclusive.
+        and `since` are mutually exclusive. `q` searches message bodies and cannot be combined
+        with `since`.
       parameters:
+        - $ref: "#/components/parameters/Search"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Before"
         - name: after
@@ -208,6 +234,35 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
 
+  /rooms/{roomId}/messages/{messageId}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Uuid"
+    get:
+      tags: [messages]
+      operationId: getMessage
+      summary: Get one message
+      description: |
+        `404 room_not_found` means the room is not visible; `404 message_not_found` means the room
+        is, but the message is not in it. Either can be transient for something just created.
+      responses:
+        "200":
+          description: The message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
   /rooms/{roomId}/subscription:
     parameters:
       - $ref: "#/components/parameters/RoomId"
@@ -261,6 +316,57 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /me/rooms:
+    get:
+      tags: [me]
+      operationId: listInbox
+      summary: List the caller's subscribed rooms by latest activity
+      description: |
+        Most recently active first, each with its last message. A room's position is the ID of its
+        last message, or its own ID while it has none. To get the next page, pass the last entry's
+        position as `before`. `q` searches room names.
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Before"
+      responses:
+        "200":
+          description: A page of rooms with their last messages.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Inbox"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /me/mentions:
+    get:
+      tags: [me]
+      operationId: listMentions
+      summary: List messages that mention the caller
+      description: |
+        Messages containing `@` and the caller's user ID, newest first, in rooms the caller is
+        subscribed to. Case is ignored, the ID must not be followed by a letter, digit or
+        underscore, and the caller's own messages are left out. `before` takes a message ID, and
+        `q` searches message bodies.
+      parameters:
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Before"
+      responses:
+        "200":
+          description: A page of mentions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentionList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "503":
           $ref: "#/components/responses/Unavailable"
 
@@ -338,19 +444,30 @@ components:
       schema:
         $ref: "#/components/schemas/Uuid"
 
+    Search:
+      name: q
+      in: query
+      required: false
+      description: |
+        Return only items containing this text. Case is ignored, and `%` and `_` match themselves.
+        Surrounding spaces are trimmed; empty means no filter.
+      schema:
+        type: string
+        maxLength: 100
+
   responses:
     BadRequest:
       description: |
         Invalid request: validation failure, missing identity, malformed or non-v7 UUID, malformed
-        `sync_token`, or more than one of `before`, `after` and `since` supplied.
+        `sync_token`, more than one of `before`, `after` and `since` supplied, or `q` with `since`.
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
     NotFound:
       description: |
-        The room does not exist, or is not yet visible. May be transient if the room was created
-        recently.
+        The room (or message) does not exist, or is not yet visible. May be transient if it was
+        created recently.
       content:
         application/json:
           schema:
@@ -470,10 +587,63 @@ components:
         sync_token:
           type: string
           description: |
-            Present on the newest page (no cursor) and on `since` responses; omitted on `before`
-            and `after` pages. Pass it as `?since=` to get only the messages that arrive after
+            Present on the newest page (no cursor) and on `since` responses; omitted on `before`,
+            `after` and `q` pages. Pass it as `?since=` to get only the messages that arrive after
             this response. Valid only on the database replica that issued it.
           example: v1.2.1834
+
+    RoomStats:
+      type: object
+      required: [room, message_count, subscriber_count, last_message]
+      properties:
+        room:
+          $ref: "#/components/schemas/Room"
+        message_count:
+          type: integer
+        subscriber_count:
+          type: integer
+        last_message:
+          $ref: "#/components/schemas/LastMessage"
+
+    LastMessage:
+      nullable: true
+      description: The message with the highest ID; null while the room has none.
+      allOf:
+        - $ref: "#/components/schemas/Message"
+
+    Inbox:
+      type: object
+      required: [rooms, has_more]
+      properties:
+        rooms:
+          type: array
+          items:
+            type: object
+            required: [room, last_message]
+            properties:
+              room:
+                $ref: "#/components/schemas/Room"
+              last_message:
+                $ref: "#/components/schemas/LastMessage"
+        has_more:
+          type: boolean
+
+    MentionList:
+      type: object
+      required: [mentions, has_more]
+      properties:
+        mentions:
+          type: array
+          items:
+            type: object
+            required: [room, message]
+            properties:
+              room:
+                $ref: "#/components/schemas/Room"
+              message:
+                $ref: "#/components/schemas/Message"
+        has_more:
+          type: boolean
 
     SubscriberList:
       type: object
@@ -510,6 +680,7 @@ components:
                 - missing_identity
                 - invalid_cursor
                 - room_not_found
+                - message_not_found
                 - id_conflict
                 - sync_token_expired
                 - unavailable

@@ -29,6 +29,7 @@ const POLL_MS = 2000; // since= poll while no realtime socket is live
 const POLL_LIVE_MS = 10_000; // slower gap-filling poll while the socket is live
 const POLL_HIDDEN_MS = 10_000; // background tab
 const GAP_FILL_PAGES = 5; // after a 410, how far back to page to close the gap
+const JUMP_PAGES = 20; // how far back a message link may load: 20 pages of 100
 const REOPEN_MS = 3000; // pause before trying again to open a room that didn't load
 
 export type Phase = "loading" | "ready" | "not_found" | "error";
@@ -50,10 +51,12 @@ export function useMessages(
   const [notice, setNotice] = useState<string>();
 
   const itemsRef = useRef<Item[]>([]);
+  const olderCursorRef = useRef<string>(undefined);
   const realtimeRef = useRef(realtime);
   const onSentRef = useRef(opts.onSent);
   useEffect(() => {
     itemsRef.current = items;
+    olderCursorRef.current = olderCursor;
     realtimeRef.current = realtime;
     onSentRef.current = opts.onSent;
   });
@@ -208,6 +211,52 @@ export function useMessages(
     }
   }, [olderCursor, loadingOlder, user, roomId]);
 
+  // Make sure message `id` is in the list, so the view can scroll to it. Fetches the message
+  // itself first (so a bad link doesn't page through the whole room), then the pages between
+  // it and the oldest one shown, so the timeline has no gap.
+  const reveal = useCallback(
+    async (id: string, signal: AbortSignal): Promise<boolean> => {
+      if (itemsRef.current.some((m) => m.id === id)) return true;
+      try {
+        const got = [
+          await withRetry(() => api.getMessage(user, roomId, id, signal), {
+            attempts: 4,
+            baseMs: 500,
+            retryIf: (e: ApiError) => e.status === 404 || e.retryable,
+            signal,
+          }),
+        ];
+        let before = olderCursorRef.current;
+        let more: boolean | undefined;
+        for (let i = 0; before && before > id && more !== false; i++) {
+          if (i === JUMP_PAGES) {
+            setNotice("That message is too far back to jump to.");
+            return false;
+          }
+          const p = await api.listMessages(
+            user,
+            roomId,
+            { limit: CATCH_UP, before },
+            signal,
+          );
+          got.push(...p.messages);
+          before = p.messages[p.messages.length - 1]?.id ?? before;
+          more = p.has_more;
+        }
+        setItems((cur) => mergeMessages(cur, got));
+        if (more !== undefined) {
+          setOlderCursor(before);
+          setHasOlder(more);
+        }
+        return true;
+      } catch (e) {
+        if (!isAbort(e)) setNotice(describe(e));
+        return false;
+      }
+    },
+    [user, roomId],
+  );
+
   const deliver = useCallback(
     async (id: string, body: string) => {
       try {
@@ -261,6 +310,7 @@ export function useMessages(
     hasOlder,
     loadingOlder,
     loadOlder,
+    reveal,
     send,
     retry,
     syncToken,

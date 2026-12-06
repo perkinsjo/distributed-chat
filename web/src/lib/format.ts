@@ -20,6 +20,13 @@ export function formatDay(iso: string): string {
   });
 }
 
+// For tight spots: the time if it was today, otherwise just the date.
+export function formatShort(iso: string): string {
+  const d = new Date(iso);
+  if (d.toDateString() === new Date().toDateString()) return formatTime(iso);
+  return d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
 export function formatDuration(ms: number): string {
   if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
   if (ms < 3_600_000) return `${Math.round(ms / 60_000)} min`;
@@ -47,4 +54,8 @@ export function initials(name: string): string {
 
 export function charCount(s: string): number {
   return [...s].length;
+}
+
+export function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

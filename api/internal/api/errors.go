@@ -17,6 +17,7 @@ const (
 	codeSyncExpired     = "sync_token_expired"
 	codeUnavailable     = "unavailable"
 	codeInternal        = "internal"
+	codeMessageNotFound = "message_not_found"
 )
 
 // apiError is a client-facing error a handler can return directly.
@@ -61,6 +62,8 @@ func toHTTP(err error) (int, string, string) {
 		return http.StatusConflict, codeIDConflict, "a resource with this id already exists with different contents"
 	case errors.Is(err, store.ErrUnavailable):
 		return http.StatusServiceUnavailable, codeUnavailable, "no database node is reachable, retry later"
+	case errors.Is(err, store.ErrMessageNotFound):
+		return http.StatusNotFound, codeMessageNotFound, "message not found in this room (if it was just sent, retry in a few seconds)"
 	default:
 		return http.StatusInternalServerError, codeInternal, "internal error"
 	}

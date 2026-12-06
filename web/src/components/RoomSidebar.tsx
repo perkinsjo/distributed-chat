@@ -1,20 +1,27 @@
 "use client";
 
-// Left column: "My rooms" (GET /rooms?subscribed=true) and "All rooms" (GET /rooms), newest
-// first, with "Load more" on the before= cursor, plus the new-room form.
+// Left column: the new-room form, the search box, and three lists: "My rooms" (Inbox.tsx),
+// "All rooms" (GET /rooms, newest first, with "Load more" on the before= cursor) and
+// "Mentions" (Mentions.tsx).
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useDebounced } from "@/hooks/useDebounced";
 import { api, describe, isAbort, type Room } from "@/lib/api";
 import { useChat } from "./ChatProvider";
 import CreateRoomForm from "./CreateRoomForm";
 import { HashIcon } from "./icons";
+import Inbox from "./Inbox";
+import Mentions from "./Mentions";
+import RoomNav from "./RoomNav";
 
 const PAGE = 50;
 const REFRESH_MS = 10_000;
 
-type Tab = "mine" | "all";
+const TABS = { mine: "My rooms", all: "All rooms", mentions: "Mentions" };
+
+type Tab = keyof typeof TABS;
 
 export default function RoomSidebar({
   onNavigate,
@@ -22,6 +29,8 @@ export default function RoomSidebar({
   onNavigate: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("mine");
+  const [search, setSearch] = useState("");
+  const q = useDebounced(search.trim());
   const pathname = usePathname();
   const activeId = pathname.startsWith("/rooms/")
     ? pathname.split("/")[2]
@@ -33,11 +42,12 @@ export default function RoomSidebar({
         <CreateRoomForm
           onCreated={() => {
             setTab("mine");
+            setSearch("");
             onNavigate();
           }}
         />
         <div className="segmented" role="tablist" aria-label="Room lists">
-          {(["mine", "all"] as const).map((t) => (
+          {(Object.keys(TABS) as Tab[]).map((t) => (
             <button
               key={t}
               role="tab"
@@ -45,17 +55,27 @@ export default function RoomSidebar({
               className="segmented__item"
               onClick={() => setTab(t)}
             >
-              {t === "mine" ? "My rooms" : "All rooms"}
+              {TABS[t]}
             </button>
           ))}
         </div>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={tab === "mentions" ? "Search mentions" : "Search rooms"}
+          aria-label={tab === "mentions" ? "Search mentions" : "Search rooms"}
+          maxLength={100}
+          className="input"
+        />
       </div>
-      <RoomList
-        key={tab}
-        subscribed={tab === "mine"}
-        activeId={activeId}
-        onNavigate={onNavigate}
-      />
+      {tab === "mine" ? (
+        <Inbox key={q} q={q} activeId={activeId} onNavigate={onNavigate} />
+      ) : tab === "all" ? (
+        <AllRooms key={q} q={q} activeId={activeId} onNavigate={onNavigate} />
+      ) : (
+        <Mentions key={q} q={q} activeId={activeId} onNavigate={onNavigate} />
+      )}
     </aside>
   );
 }
@@ -68,12 +88,12 @@ function mergeRooms(a: Room[], b: Room[]): Room[] {
   );
 }
 
-function RoomList({
-  subscribed,
+function AllRooms({
+  q,
   activeId,
   onNavigate,
 }: {
-  subscribed: boolean;
+  q: string;
   activeId?: string;
   onNavigate: () => void;
 }) {
@@ -89,11 +109,7 @@ function RoomList({
     let timer: ReturnType<typeof setTimeout>;
     const load = async (replace: boolean) => {
       try {
-        const page = await api.listRooms(
-          user,
-          { subscribed, limit: PAGE },
-          ctrl.signal,
-        );
+        const page = await api.listRooms(user, { q, limit: PAGE }, ctrl.signal);
         setRooms((cur) => (replace ? page.rooms : mergeRooms(cur, page.rooms)));
         if (replace) setHasMore(page.has_more);
         setError(undefined);
@@ -109,7 +125,7 @@ function RoomList({
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [user, subscribed, roomsVersion]);
+  }, [user, q, roomsVersion]);
 
   const loadMore = useCallback(async () => {
     const last = rooms[rooms.length - 1];
@@ -117,7 +133,7 @@ function RoomList({
     setLoadingMore(true);
     try {
       const page = await api.listRooms(user, {
-        subscribed,
+        q,
         limit: PAGE,
         before: last.id,
       });
@@ -128,74 +144,38 @@ function RoomList({
     } finally {
       setLoadingMore(false);
     }
-  }, [rooms, user, subscribed]);
+  }, [rooms, user, q]);
 
   return (
-    <nav
-      className="room-list"
-      aria-label={subscribed ? "My rooms" : "All rooms"}
+    <RoomNav
+      label="All rooms"
+      loaded={loaded}
+      error={error}
+      empty={
+        rooms.length ? undefined : q ? `No match for “${q}”.` : "No rooms yet."
+      }
+      hasMore={hasMore}
+      loadingMore={loadingMore}
+      onLoadMore={loadMore}
     >
-      {!loaded && <Skeletons />}
-      {error && <p className="room-list__error">{error}</p>}
-      {loaded && rooms.length === 0 && !error && (
-        <div className="state">
-          <span className="state__icon">
-            <HashIcon />
-          </span>
-          <p className="state__text">
-            {subscribed
-              ? "No rooms yet. Create one, or join one from All rooms."
-              : "No rooms yet."}
-          </p>
-        </div>
-      )}
-      <ul>
-        {rooms.map((r) => (
-          <li key={r.id}>
-            <Link
-              href={`/rooms/${r.id}`}
-              className="room-link"
-              aria-current={r.id === activeId ? "page" : undefined}
-              onClick={onNavigate}
-            >
-              <span className="room-link__icon">
-                <HashIcon />
-              </span>
-              <span className="room-link__text">
-                <span className="room-link__name">{r.name}</span>
-                <span className="room-link__meta">by {r.created_by}</span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {hasMore && (
-        <div className="room-list__more">
-          <button
-            onClick={loadMore}
-            disabled={loadingMore}
-            className="btn btn--ghost btn--sm btn--block"
+      {rooms.map((r) => (
+        <li key={r.id}>
+          <Link
+            href={`/rooms/${r.id}`}
+            className="room-link"
+            aria-current={r.id === activeId ? "page" : undefined}
+            onClick={onNavigate}
           >
-            {loadingMore ? "Loading…" : "Load more"}
-          </button>
-        </div>
-      )}
-    </nav>
-  );
-}
-
-function Skeletons() {
-  return (
-    <div aria-hidden="true">
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="skeleton">
-          <span className="skeleton__box" />
-          <span className="skeleton__lines">
-            <span className="skeleton__line" />
-            <span className="skeleton__line" />
-          </span>
-        </div>
+            <span className="room-link__icon">
+              <HashIcon />
+            </span>
+            <span className="room-link__text">
+              <span className="room-link__name">{r.name}</span>
+              <span className="room-link__meta">by {r.created_by}</span>
+            </span>
+          </Link>
+        </li>
       ))}
-    </div>
+    </RoomNav>
   );
 }

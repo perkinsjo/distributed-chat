@@ -16,6 +16,7 @@ var (
 	ErrNotFound         = errors.New("room not found")                        // -> 404 room_not_found
 	ErrConflict         = errors.New("id conflict")                           // -> 409 id_conflict
 	ErrSyncTokenExpired = errors.New("sync token is from another db replica") // -> 410 sync_token_expired
+	ErrMessageNotFound  = errors.New("message not found")                     // -> 404 message_not_found
 )
 
 type Room struct {
@@ -23,6 +24,13 @@ type Room struct {
 	Name      string    `json:"name"`
 	CreatedBy string    `json:"created_by"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type RoomStats struct {
+	Room            Room     `json:"room"`
+	MessageCount    int64    `json:"message_count"`
+	SubscriberCount int64    `json:"subscriber_count"`
+	LastMessage     *Message `json:"last_message"` // null for an empty room
 }
 
 type Message struct {
@@ -33,11 +41,22 @@ type Message struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type InboxEntry struct {
+	Room        Room     `json:"room"`
+	LastMessage *Message `json:"last_message"` // null = no messages yet
+}
+
+type Mention struct {
+	Room    Room    `json:"room"`
+	Message Message `json:"message"`
+}
+
 type Page struct {
 	Limit  int
 	Before *uuid.UUID
 	After  *uuid.UUID // messages only
 	Since  *SyncToken // messages only: arrival-order catch-up (see ListChanges)
+	Q      string     // search text (rooms: name, messages: body); "" = no filter
 }
 
 type SyncToken struct {
@@ -109,4 +128,13 @@ func trimPage[T any](rows []T, limit int) ([]T, bool) {
 		return rows[:limit], true
 	}
 	return rows, false
+}
+
+// likePattern turns search text into an ILIKE "contains" pattern. A typed % or _ is
+// escaped, so it matches itself instead of acting as a wildcard.
+func likePattern(q string) string {
+	if q == "" {
+		return ""
+	}
+	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
 }

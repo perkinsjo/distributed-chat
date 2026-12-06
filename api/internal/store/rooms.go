@@ -56,19 +56,46 @@ func (s *Store) GetRoom(ctx context.Context, id uuid.UUID) (r Room, err error) {
 	return r, err
 }
 
+// GetRoomStats reads everything from one node, so the numbers are that node's view.
+func (s *Store) GetRoomStats(ctx context.Context, id uuid.UUID) (st RoomStats, err error) {
+	err = s.query(ctx, func(ctx context.Context, q querier) error {
+		st.Room, err = scanRoom(q.QueryRow(ctx, `SELECT `+roomCols+` FROM rooms WHERE id = $1`, id))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		err = q.QueryRow(ctx, `SELECT
+				(SELECT count(*) FROM messages WHERE room_id = $1),
+				(SELECT count(*) FROM subscriptions WHERE room_id = $1 AND subscribed)`,
+			id).Scan(&st.MessageCount, &st.SubscriberCount)
+		if err != nil {
+			return err
+		}
+		last, err := scanMessage(q.QueryRow(ctx, `SELECT `+messageCols+` FROM messages
+			WHERE room_id = $1 ORDER BY id DESC LIMIT 1`, id))
+		if errors.Is(err, pgx.ErrNoRows) {
+			st.LastMessage = nil
+			return nil
+		}
+		st.LastMessage = &last
+		return err
+	})
+	return st, err
+}
+
 func (s *Store) ListRooms(ctx context.Context, user string, subscribedOnly bool, p Page) ([]Room, bool, error) {
-	// $1 = before (nullable), $2 = limit+1, $3 = user (only used when subscribedOnly)
-	sql := `SELECT r.id, r.name, r.created_by, r.created_at FROM rooms r
-	        WHERE ($1::uuid IS NULL OR r.id < $1)
-	        ORDER BY r.id DESC LIMIT $2`
-	args := []any{p.Before, p.Limit + 1}
+	// $1 = before (nullable), $2 = limit+1, $3 = name search ('' = all),
+	// $4 = user (only used when subscribedOnly)
+	sql := `SELECT r.id, r.name, r.created_by, r.created_at FROM rooms r`
+	args := []any{p.Before, p.Limit + 1, likePattern(p.Q)}
 	if subscribedOnly {
-		sql = `SELECT r.id, r.name, r.created_by, r.created_at FROM rooms r
-		       JOIN subscriptions s ON s.room_id = r.id AND s.user_id = $3 AND s.subscribed
-		       WHERE ($1::uuid IS NULL OR r.id < $1)
-		       ORDER BY r.id DESC LIMIT $2`
+		sql += ` JOIN subscriptions s ON s.room_id = r.id AND s.user_id = $4 AND s.subscribed`
 		args = append(args, user)
 	}
+	sql += ` WHERE ($1::uuid IS NULL OR r.id < $1) AND ($3::text = '' OR r.name ILIKE $3)
+	         ORDER BY r.id DESC LIMIT $2`
 
 	var rooms []Room
 	err := s.query(ctx, func(ctx context.Context, q querier) error {

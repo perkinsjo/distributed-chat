@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -53,4 +54,43 @@ func (s *Store) ListSubscribers(ctx context.Context, roomID uuid.UUID) ([]string
 		users = []string{} // JSON [] not null
 	}
 	return users, err
+}
+
+func (s *Store) Inbox(ctx context.Context, user string, p Page) ([]InboxEntry, bool, error) {
+	var out []InboxEntry
+	err := s.query(ctx, func(ctx context.Context, q querier) error {
+		rows, err := q.Query(ctx, `
+			SELECT r.id, r.name, r.created_by, r.created_at, m.id, m.sender, m.body, m.created_at
+			FROM subscriptions s
+			JOIN rooms r ON r.id = s.room_id
+			LEFT JOIN LATERAL (SELECT * FROM messages
+			                   WHERE room_id = r.id ORDER BY id DESC LIMIT 1) m ON true
+			WHERE s.user_id = $1 AND s.subscribed
+			  AND ($2::uuid IS NULL OR coalesce(m.id, r.id) < $2)
+			  AND ($3::text = '' OR r.name ILIKE $3)
+			ORDER BY coalesce(m.id, r.id) DESC
+			LIMIT $4`, user, p.Before, likePattern(p.Q), p.Limit+1)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, scanInboxEntry)
+		return err
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	out, more := trimPage(out, p.Limit)
+	return out, more, nil
+}
+
+func scanInboxEntry(row pgx.CollectableRow) (InboxEntry, error) {
+	var e InboxEntry
+	var id *uuid.UUID
+	var sender, body *string
+	var at *time.Time
+	err := row.Scan(&e.Room.ID, &e.Room.Name, &e.Room.CreatedBy, &e.Room.CreatedAt, &id, &sender, &body, &at)
+	if err == nil && id != nil {
+		e.LastMessage = &Message{ID: *id, RoomID: e.Room.ID, Sender: *sender, Body: *body, CreatedAt: *at}
+	}
+	return e, err
 }

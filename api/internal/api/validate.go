@@ -22,6 +22,7 @@ const (
 	maxMessageLen = 4000
 	defaultLimit  = 50
 	maxLimit      = 100
+	maxSearchLen  = 100
 )
 
 // parseUUIDv7 accepts only RFC 9562 version-7 UUIDs (time-ordered). v4 is rejected
@@ -45,6 +46,14 @@ func pathRoomID(r *http.Request) (uuid.UUID, error) {
 	return id, nil
 }
 
+func pathMessageID(r *http.Request) (uuid.UUID, error) {
+	id, err := parseUUIDv7(r.PathValue("messageId"))
+	if err != nil {
+		return uuid.Nil, badRequest(codeInvalidRequest, "messageId: "+err.Error())
+	}
+	return id, nil
+}
+
 func parsePage(r *http.Request, allowAfter bool) (store.Page, error) {
 	q := r.URL.Query()
 	p := store.Page{Limit: defaultLimit}
@@ -56,6 +65,14 @@ func parsePage(r *http.Request, allowAfter bool) (store.Page, error) {
 		}
 		p.Limit = n
 	}
+
+	if v := strings.TrimSpace(q.Get("q")); v != "" {
+		if err := checkText("q", v, 1, maxSearchLen, false); err != nil {
+			return p, err
+		}
+		p.Q = v
+	}
+
 	cursor := func(name string) (*uuid.UUID, error) {
 		v := q.Get(name)
 		if v == "" {
@@ -90,6 +107,10 @@ func parsePage(r *http.Request, allowAfter bool) (store.Page, error) {
 		}
 		if set > 1 {
 			return p, badRequest(codeInvalidCursor, "before, after and since are mutually exclusive")
+		}
+
+		if p.Since != nil && p.Q != "" {
+			return p, badRequest(codeInvalidRequest, "q cannot be combined with since")
 		}
 	}
 	return p, nil

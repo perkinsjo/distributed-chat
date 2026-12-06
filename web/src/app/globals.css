@@ -436,7 +436,7 @@ kbd {
   background: rgb(127 127 127 / 0.15);
 }
 
-/* Popover (subscriber list) */
+/* Popover (room stats and subscriber list) */
 .popover-anchor {
   position: relative;
 }
@@ -445,7 +445,7 @@ kbd {
   top: calc(100% + 6px);
   right: 0;
   z-index: 20;
-  width: 220px;
+  width: 250px;
   max-height: 280px;
   overflow-y: auto;
   padding: 6px;
@@ -479,6 +479,24 @@ kbd {
 .popover__empty {
   padding: 6px 8px;
   color: var(--ink-faint);
+}
+
+/* Label / value rows at the top of the popover. */
+.stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+  padding: 4px 8px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.stats dt {
+  color: var(--ink-muted);
+}
+.stats dd {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 /* 4. Shell ================================================================= */
@@ -622,7 +640,8 @@ kbd {
 
 .segmented {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   gap: 3px;
   padding: 3px;
   border: 1px solid var(--line);
@@ -739,6 +758,45 @@ kbd {
   opacity: 0.75;
 }
 
+/* Right side of a "My rooms" row: time of the last message, and the unread dot. */
+.room-link__side {
+  display: grid;
+  flex: none;
+  align-self: stretch;
+  justify-items: end;
+  align-content: space-between;
+  margin-left: auto;
+  padding: 2px 0 5px;
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+.room-link__side .dot {
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+}
+.room-link[data-unread] .room-link__name {
+  font-weight: 700;
+}
+.room-link[data-unread] .room-link__meta {
+  color: var(--ink);
+}
+
+/* A row in "Mentions": sender, room, and up to three lines of the message. */
+.mention-link {
+  align-items: flex-start;
+}
+.mention-link__body {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 /* New-room form (replaces the button while open) */
 .new-room {
   display: grid;
@@ -813,6 +871,92 @@ kbd {
   margin-left: auto;
 }
 
+/* Below the header: the chat, and the search panel beside it while it is open. */
+.room__body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.room__chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.icon-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.search-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 320px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+.search-panel__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px;
+}
+.search-panel__top .icon-btn {
+  flex: none;
+}
+.search-panel__note {
+  padding: 8px 14px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.search-panel__results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 12px;
+}
+.hit {
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  border-radius: var(--radius);
+}
+.hit:hover {
+  background: var(--surface-hover);
+}
+.hit__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.hit__head b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hit__head time {
+  flex: none;
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+.hit__body {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+mark {
+  border-radius: 3px;
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
 /* 6. Timeline ============================================================== */
 
 .timeline {
@@ -860,6 +1004,7 @@ kbd {
   display: flex;
   gap: 10px;
   margin-top: 14px;
+  border-radius: var(--radius-xl); /* shows while a message you jumped to is lit up */
 }
 .msg[data-grouped="true"] {
   margin-top: 3px;
@@ -896,6 +1041,9 @@ kbd {
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
+.msg__time:hover {
+  text-decoration: underline;
+}
 
 .bubble {
   padding: 8px 12px;
@@ -918,6 +1066,19 @@ kbd {
 }
 .msg[data-mine="true"]:not([data-grouped="true"]) .bubble {
   border-top-right-radius: 6px;
+}
+.mention {
+  color: var(--accent);
+  font-weight: 600;
+}
+.mention[data-me] {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+.msg[data-mine="true"] .mention:not([data-me]) {
+  color: inherit;
 }
 .msg[data-status="pending"] .bubble {
   opacity: 0.6;
@@ -1207,8 +1368,27 @@ kbd {
   }
 
   .room-header {
+    position: relative; /* the popover hangs off the header here, so it stays on screen */
     gap: 10px;
     padding: 10px 14px;
+  }
+  .popover-anchor {
+    position: static;
+  }
+  .popover {
+    right: 14px;
+  }
+  .room-header__meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .search-panel {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    width: auto;
+    border-left: 0;
   }
   .timeline__inner,
   .composer {

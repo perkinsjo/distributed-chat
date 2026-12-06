@@ -54,7 +54,7 @@ lint: ## gofmt, go vet and ESLint
 test: ## Go unit tests
 	@$(MAKE) --no-print-directory -C api test
 
-smoke: ## 45 API checks
+smoke: ## 63 API checks
 	api/scripts/smoke.sh
 
 proxy: ## 30 checks through the frontend
