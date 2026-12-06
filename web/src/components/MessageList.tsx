@@ -6,6 +6,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
+import type { Typist } from "@/hooks/useTyping";
 import type { Item } from "@/lib/timeline";
 import { formatDay, formatDuration, formatTime } from "@/lib/format";
 import { Avatar } from "./Avatar";
@@ -16,6 +17,7 @@ import State from "./State";
 type Props = {
   me: string;
   items: Item[];
+  typing: Typist[];
   focus?: { id: string }; // scroll to this message; a new object scrolls again
   hasOlder: boolean;
   loadingOlder: boolean;
@@ -24,10 +26,25 @@ type Props = {
 };
 
 const GROUP_MS = 5 * 60_000;
+const MAX_TYPING = 3; // typing bubbles shown at once
+
+const sameDay = (a: Typist, b: Typist) =>
+  formatDay(a.created_at) === formatDay(b.created_at);
+
+// Does m continue the sender's previous message, without a name and avatar of its own?
+const continues = (before: Item | undefined, m: Item | Typist) =>
+  !!before &&
+  sameDay(before, m) &&
+  before.sender === m.sender &&
+  !("lateByMs" in m && m.lateByMs) &&
+  !before.lateByMs &&
+  new Date(m.created_at).getTime() - new Date(before.created_at).getTime() <
+    GROUP_MS;
 
 export default function MessageList({
   me,
   items,
+  typing,
   focus,
   hasOlder,
   loadingOlder,
@@ -48,13 +65,13 @@ export default function MessageList({
     if (p.first && first !== p.first && last === p.last) {
       el.scrollTop += el.scrollHeight - p.height;
     } else if (
-      last !== p.last &&
-      (atBottom.current || items[items.length - 1]?.sender === me)
+      atBottom.current ||
+      (last !== p.last && items[items.length - 1]?.sender === me)
     ) {
-      el.scrollTop = el.scrollHeight; // new message at the bottom
+      el.scrollTop = el.scrollHeight; // new message or typing bubble at the bottom
     }
     prev.current = { first, last, height: el.scrollHeight };
-  }, [items, me]);
+  }, [items, typing, me]);
 
   // After the effect above, so it wins over "stay at the bottom".
   useLayoutEffect(() => {
@@ -74,7 +91,7 @@ export default function MessageList({
     );
   }, [focus]);
 
-  const empty = items.length === 0;
+  const empty = items.length === 0 && typing.length === 0;
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -91,7 +108,7 @@ export default function MessageList({
       atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   };
 
-  if (items.length === 0) {
+  if (empty) {
     return (
       <State icon={<MessageIcon />} title="No messages yet">
         Say hi! Messages in this room show up here for everyone.
@@ -116,20 +133,9 @@ export default function MessageList({
 
         {items.map((m, i) => {
           const before = items[i - 1];
-          const newDay =
-            !before || formatDay(before.created_at) !== formatDay(m.created_at);
-          const grouped =
-            !newDay &&
-            before.sender === m.sender &&
-            !m.lateByMs &&
-            !before.lateByMs &&
-            new Date(m.created_at).getTime() -
-              new Date(before.created_at).getTime() <
-              GROUP_MS;
-
           return (
             <Fragment key={m.id}>
-              {newDay && (
+              {!(before && sameDay(before, m)) && (
                 <div className="day">
                   <span>{formatDay(m.created_at)}</span>
                 </div>
@@ -137,13 +143,46 @@ export default function MessageList({
               <MessageRow
                 m={m}
                 me={me}
-                grouped={grouped}
+                grouped={continues(before, m)}
                 mine={m.sender === me}
                 onRetry={onRetry}
               />
             </Fragment>
           );
         })}
+
+        <div role="status">
+          {typing.slice(0, MAX_TYPING).map((t, i) => (
+            <TypingRow
+              key={t.sender}
+              name={t.sender}
+              grouped={i === 0 && continues(items[items.length - 1], t)}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Looks like the message it is about to become, with three dots for its text.
+function TypingRow({ name, grouped }: { name: string; grouped: boolean }) {
+  return (
+    <div className="msg" data-typing data-grouped={grouped}>
+      <div className="msg__avatar">{!grouped && <Avatar name={name} />}</div>
+      <div className="msg__body">
+        {!grouped && (
+          <div className="msg__head">
+            <span className="msg__sender">{name}</span>
+          </div>
+        )}
+        <div className="bubble">
+          <div className="dots" role="img" aria-label={`${name} is typing`}>
+            <span />
+            <span />
+            <span />
+          </div>
+        </div>
       </div>
     </div>
   );

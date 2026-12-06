@@ -41,7 +41,10 @@ func run() error {
 	defer cluster.Close()
 	go cluster.RunHealthChecks(ctx, cfg.HealthInterval)
 
-	var pub events.Publisher = events.Noop{} // swapped for Redis later if configured
+	var pub events.Publisher = events.Noop{}
+	if cfg.RedisAddr != "" {
+		pub = events.NewRedis(cfg.RedisAddr)
+	}
 	defer pub.Close()
 
 	srv := api.NewServer(store.New(cluster), cluster, pub, log)

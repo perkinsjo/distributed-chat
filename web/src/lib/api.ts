@@ -202,6 +202,9 @@ export const api = {
       body: msg,
     }).then((r) => r.data),
 
+  typing: (user: string, roomId: string) =>
+    call<void>(user, "POST", `/rooms/${roomId}/typing`).then(() => undefined),
+
   subscribe: (user: string, roomId: string) =>
     call<void>(user, "PUT", `/rooms/${roomId}/subscription`).then(
       () => undefined,

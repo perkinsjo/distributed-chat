@@ -3,21 +3,25 @@
 // Enter sends, Shift+Enter adds a new line. Same limits as the API: 1-4000 characters, no
 // control characters other than newline, tab and carriage return.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { charCount } from "@/lib/format";
 import { SendIcon } from "./icons";
 
 const MAX = 4000;
+const TYPING_MS = 3000; // while you type, tell the room at most this often
 const BAD_CONTROL = /(?![\n\t\r])\p{Cc}/u;
 
 export default function Composer({
   roomName,
+  onTyping,
   onSend,
 }: {
   roomName?: string;
+  onTyping: () => void;
   onSend: (body: string) => void;
 }) {
   const [body, setBody] = useState("");
+  const lastTyping = useRef(0);
   const n = charCount(body);
   const valid = body.trim().length > 0 && n <= MAX && !BAD_CONTROL.test(body);
 
@@ -25,6 +29,14 @@ export default function Composer({
     if (!valid) return;
     onSend(body);
     setBody("");
+    lastTyping.current = 0;
+  };
+
+  const change = (text: string) => {
+    setBody(text);
+    if (!text.trim() || Date.now() - lastTyping.current < TYPING_MS) return;
+    lastTyping.current = Date.now();
+    onTyping();
   };
 
   return (
@@ -33,7 +45,7 @@ export default function Composer({
         <div className="composer__box">
           <textarea
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            onChange={(e) => change(e.target.value)}
             onKeyDown={(e) => {
               if (
                 e.key === "Enter" &&

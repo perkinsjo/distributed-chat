@@ -12,17 +12,16 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Message } from "@/lib/api";
-import { WS_URL, connectRealtime } from "@/lib/realtime";
+import { WS_URL, connectRealtime, type RealtimeEvent } from "@/lib/realtime";
 
-type Listener = (m: Message) => void;
+type Listener = (e: RealtimeEvent) => void;
 
 type ChatState = {
   user: string;
   roomsVersion: number;
   reloadRooms: () => void;
   realtime: "off" | "connecting" | "live";
-  onRealtimeMessage: (l: Listener) => () => void;
+  onRealtime: (l: Listener) => () => void;
 };
 
 const ChatContext = createContext<ChatState | null>(null);
@@ -46,7 +45,7 @@ export function ChatProvider({
 
   const reloadRooms = useCallback(() => setRoomsVersion((v) => v + 1), []);
 
-  const onRealtimeMessage = useCallback((l: Listener) => {
+  const onRealtime = useCallback((l: Listener) => {
     listeners.current.add(l);
     return () => {
       listeners.current.delete(l);
@@ -57,7 +56,7 @@ export function ChatProvider({
     if (!WS_URL || !user) return;
     return connectRealtime(
       user,
-      (m) => listeners.current.forEach((l) => l(m)),
+      (e) => listeners.current.forEach((l) => l(e)),
       setConnected,
     );
   }, [user]);
@@ -69,8 +68,8 @@ export function ChatProvider({
       : "connecting";
 
   const value = useMemo(
-    () => ({ user, roomsVersion, reloadRooms, realtime, onRealtimeMessage }),
-    [user, roomsVersion, reloadRooms, realtime, onRealtimeMessage],
+    () => ({ user, roomsVersion, reloadRooms, realtime, onRealtime }),
+    [user, roomsVersion, reloadRooms, realtime, onRealtime],
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

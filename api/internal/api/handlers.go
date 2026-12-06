@@ -1,6 +1,7 @@
 package api
 
 import (
+	"chat-api/internal/events"
 	"chat-api/internal/store"
 	"context"
 	"net/http"
@@ -122,17 +123,27 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if created {
-		s.publish(r.Context(), msg)
+		go s.publish(r.Context(), events.RealtimeEvent{Type: events.MessageCreated, RoomID: roomID, Message: &msg})
 	}
 	writeJSON(w, createdOrOK(created), msg)
 	return nil
 }
 
-func (s *Server) publish(ctx context.Context, m store.Message) {
+func (s *Server) typing(w http.ResponseWriter, r *http.Request) error {
+	roomID, err := pathRoomID(r)
+	if err != nil {
+		return err
+	}
+	go s.publish(r.Context(), events.RealtimeEvent{Type: events.Typing, RoomID: roomID, User: userFrom(r)})
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) publish(ctx context.Context, ev events.RealtimeEvent) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 500*time.Millisecond)
 	defer cancel()
-	if err := s.pub.MessageCreated(ctx, m); err != nil {
-		s.log.Warn("publish message.created failed", "message_id", m.ID, "err", err)
+	if err := s.pub.Publish(ctx, ev); err != nil {
+		s.log.Warn("publish failed", "type", ev.Type, "room_id", ev.RoomID, "err", err)
 	}
 }
 

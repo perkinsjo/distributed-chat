@@ -9,6 +9,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useDebounced } from "@/hooks/useDebounced";
 import { api, describe, isAbort, type Room } from "@/lib/api";
+import { mentionsUser } from "@/lib/mentions";
 import { useChat } from "./ChatProvider";
 import CreateRoomForm from "./CreateRoomForm";
 import { HashIcon } from "./icons";
@@ -31,10 +32,24 @@ export default function RoomSidebar({
   const [tab, setTab] = useState<Tab>("mine");
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim());
+  const { user, onRealtime } = useChat();
+  const [newMentions, setNewMentions] = useState(0); // pushed since you last opened the tab
   const pathname = usePathname();
   const activeId = pathname.startsWith("/rooms/")
     ? pathname.split("/")[2]
     : undefined;
+
+  useEffect(
+    () =>
+      onRealtime((e) => {
+        if (e.type !== "message.created") return;
+        const m = e.message;
+        const looking = m.room_id === activeId && !document.hidden;
+        if (m.sender !== user && !looking && mentionsUser(m.body, user))
+          setNewMentions((n) => n + 1);
+      }),
+    [user, activeId, onRealtime],
+  );
 
   return (
     <aside className="sidebar">
@@ -53,9 +68,15 @@ export default function RoomSidebar({
               role="tab"
               aria-selected={tab === t}
               className="segmented__item"
-              onClick={() => setTab(t)}
+              onClick={() => {
+                setTab(t);
+                if (t === "mentions" || tab === "mentions") setNewMentions(0);
+              }}
             >
               {TABS[t]}
+              {t === "mentions" && tab !== t && newMentions > 0 && (
+                <span className="badge">{newMentions}</span>
+              )}
             </button>
           ))}
         </div>

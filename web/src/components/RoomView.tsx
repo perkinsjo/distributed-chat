@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMessages } from "@/hooks/useMessages";
 import { useRoom } from "@/hooks/useRoom";
+import { useTyping } from "@/hooks/useTyping";
+import { api } from "@/lib/api";
 import { markSeen } from "@/lib/seen";
 import { newestSentId } from "@/lib/timeline";
 import { isUuidv7 } from "@/lib/uuid";
@@ -31,9 +33,13 @@ export default function RoomView({ roomId }: { roomId: string }) {
 }
 
 function Room({ roomId }: { roomId: string }) {
-  const { user } = useChat();
+  const { user, realtime } = useChat();
+  const typing = useTyping(roomId);
   const [searching, setSearching] = useState(false);
-  const msgs = useMessages(roomId, { onSent: () => room.markSubscribed() });
+  const msgs = useMessages(roomId, {
+    onSent: () => room.markSubscribed(),
+    isSubscribed: () => room.subscribed === true, // only subscribers get pushes
+  });
   const room = useRoom(
     roomId,
     `${newestSentId(msgs.items)}|${msgs.syncToken}`,
@@ -106,6 +112,7 @@ function Room({ roomId }: { roomId: string }) {
           <MessageList
             me={user}
             items={msgs.items}
+            typing={typing}
             focus={focus}
             hasOlder={msgs.hasOlder}
             loadingOlder={msgs.loadingOlder}
@@ -115,6 +122,9 @@ function Room({ roomId }: { roomId: string }) {
           <Composer
             key={roomId}
             roomName={room.room?.name}
+            onTyping={() => {
+              if (realtime !== "off") api.typing(user, roomId).catch(() => {});
+            }}
             onSend={msgs.send}
           />
         </div>

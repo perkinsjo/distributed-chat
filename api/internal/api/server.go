@@ -36,6 +36,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /rooms/{roomId}/subscribers", api(s.listSubscribers))
 	mux.Handle("GET /rooms/{roomId}/messages/{messageId}", api(s.getMessage))
 	mux.Handle("GET /rooms/{roomId}/stats", api(s.roomStats))
+	mux.Handle("POST /rooms/{roomId}/typing", api(s.typing))
 	mux.Handle("GET /me/rooms", api(s.inbox))
 	mux.Handle("GET /me/mentions", api(s.mentions))
 	mux.HandleFunc("GET /healthz", s.healthz) // no identity required

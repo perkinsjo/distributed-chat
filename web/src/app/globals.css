@@ -668,6 +668,16 @@ kbd {
   box-shadow: var(--shadow);
 }
 
+.badge {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .room-list {
   flex: 1;
   min-height: 0;
@@ -1097,6 +1107,26 @@ mark {
   background: var(--warn-soft);
 }
 
+.dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 1.5em; /* one line of text, so the message that replaces it fits the same spot */
+}
+.dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+  animation: pulse 1.2s infinite;
+}
+.dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
 .msg__note {
   display: inline-flex;
   align-items: center;
@@ -1334,6 +1364,7 @@ mark {
     display: inline-grid;
   }
   .brand__tag,
+  .realtime__label,
   .me__name,
   .room-header .chip {
     display: none;
@@ -1401,7 +1432,7 @@ mark {
 }
 
 @media (max-width: 560px) {
-  .brand__name,
+  .topbar .brand,
   .signout__label,
   .health__api-label,
   .subs__label,
@@ -1409,7 +1440,11 @@ mark {
     display: none;
   }
   .node {
-    padding: 0 7px;
+    padding: 0 5px;
+  }
+  .topbar,
+  .topbar__right {
+    gap: 6px;
   }
 }
 

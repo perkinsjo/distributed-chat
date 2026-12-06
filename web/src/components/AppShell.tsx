@@ -72,9 +72,12 @@ function TopBarStatus() {
             className="pill"
             data-tone={realtime === "live" ? "ok" : "warn"}
             data-realtime={realtime}
+            title={realtime === "live" ? "Realtime" : "Reconnecting"}
           >
             <ZapIcon />
-            {realtime === "live" ? "Realtime" : "Reconnecting"}
+            <span className="realtime__label">
+              {realtime === "live" ? "Realtime" : "Reconnecting"}
+            </span>
           </span>
         )}
         <span className="me">

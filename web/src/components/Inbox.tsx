@@ -11,6 +11,7 @@ import {
   isAbort,
   type InboxEntry,
   type InboxList,
+  type Message,
 } from "@/lib/api";
 import { formatShort } from "@/lib/format";
 import { useSeen } from "@/lib/seen";
@@ -24,17 +25,32 @@ const REFRESH_MS = 5000;
 // What the API sorts and pages by: the last message, or the room itself while it is empty.
 const activity = (e: InboxEntry) => e.last_message?.id ?? e.room.id;
 
-// Put a fresh first page on top of the pages already loaded below it.
+const byActivity = (a: InboxEntry, b: InboxEntry) =>
+  activity(a) < activity(b) ? 1 : -1;
+
+// Use m as its room's preview, unless the room already has a newer one.
+function withMessage(e: InboxEntry, m?: Message | null): InboxEntry {
+  return m && m.room_id === e.room.id && m.id > (e.last_message?.id ?? "")
+    ? { ...e, last_message: m }
+    : e;
+}
+
+// Put a fresh first page on top of the pages already loaded below it. A pushed message can
+// be here before sync has brought it to the database we read from, so keep newer previews.
 function refreshTop(cur: InboxList, top: InboxList): InboxList {
+  const old = new Map(cur.rooms.map((e) => [e.room.id, e.last_message]));
+  const rooms = top.rooms.map((e) => withMessage(e, old.get(e.room.id)));
   const end = top.rooms[top.rooms.length - 1];
-  if (!top.has_more || !end) return top;
   const ids = new Set(top.rooms.map((e) => e.room.id));
-  const rest = cur.rooms.filter(
-    (e) => !ids.has(e.room.id) && activity(e) < activity(end),
-  );
+  const rest =
+    top.has_more && end
+      ? cur.rooms.filter(
+          (e) => !ids.has(e.room.id) && activity(e) < activity(end),
+        )
+      : [];
   return {
-    rooms: [...top.rooms, ...rest],
-    has_more: rest.length ? cur.has_more : true,
+    rooms: [...rooms, ...rest].sort(byActivity),
+    has_more: rest.length ? cur.has_more : top.has_more,
   };
 }
 
@@ -47,7 +63,7 @@ export default function Inbox({
   activeId?: string;
   onNavigate: () => void;
 }) {
-  const { user, roomsVersion } = useChat();
+  const { user, roomsVersion, onRealtime } = useChat();
   const seen = useSeen(user);
   const [list, setList] = useState<InboxList>({ rooms: [], has_more: false });
   const [loaded, setLoaded] = useState(false);
@@ -55,7 +71,7 @@ export default function Inbox({
   const [error, setError] = useState<string>();
 
   // Every 5 s, and right away when the open room shows a newer message (its seen ID moves),
-  // so the preview and the order keep up with the chat.
+  // so the preview and the order keep up with the chat even without realtime.
   const seenInOpenRoom = activeId && seen[activeId];
   useEffect(() => {
     const ctrl = new AbortController();
@@ -78,6 +94,20 @@ export default function Inbox({
       clearTimeout(timer);
     };
   }, [user, q, roomsVersion, seenInOpenRoom]);
+
+  useEffect(
+    () =>
+      onRealtime((ev) => {
+        if (ev.type !== "message.created") return;
+        setList((cur) => ({
+          ...cur,
+          rooms: cur.rooms
+            .map((e) => withMessage(e, ev.message))
+            .sort(byActivity),
+        }));
+      }),
+    [onRealtime],
+  );
 
   const loadMore = async () => {
     setLoadingMore(true);

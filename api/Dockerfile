@@ -7,8 +7,10 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
+# Which program to build: the API (default), or ./cmd/gateway.
+ARG CMD=.
 # Static binary: no libc needed in the runtime image.
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/chat-api .
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/chat-api ${CMD}
 
 # ---- runtime stage ----
 # distroless/static: ~2 MB, no shell, runs as non-root. ECS/ALB do the health checking.

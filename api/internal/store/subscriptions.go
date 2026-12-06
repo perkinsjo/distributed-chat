@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -93,4 +94,28 @@ func scanInboxEntry(row pgx.CollectableRow) (InboxEntry, error) {
 		e.LastMessage = &Message{ID: *id, RoomID: e.Room.ID, Sender: *sender, Body: *body, CreatedAt: *at}
 	}
 	return e, err
+}
+
+func (s *Store) SubscribedAmong(ctx context.Context, roomID uuid.UUID, users []string) ([]string, error) {
+	byHome := map[int][]string{}
+	for _, u := range users {
+		home := s.cluster.home(WithAffinity(ctx, u))
+		byHome[home] = append(byHome[home], u)
+	}
+	var out []string
+	var errs []error
+	for _, group := range byHome {
+		var found []string
+		err := s.query(WithAffinity(ctx, group[0]), func(ctx context.Context, q querier) error {
+			rows, err := q.Query(ctx, `SELECT user_id FROM subscriptions
+				WHERE room_id = $1 AND subscribed AND user_id = ANY($2)`, roomID, group)
+			if err != nil {
+				return err
+			}
+			found, err = pgx.CollectRows(rows, pgx.RowTo[string])
+			return err
+		})
+		out, errs = append(out, found...), append(errs, err)
+	}
+	return out, errors.Join(errs...)
 }

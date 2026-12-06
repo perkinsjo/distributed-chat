@@ -26,7 +26,7 @@ import { useChat } from "@/components/ChatProvider";
 const PAGE = 50; // first page and each "load older" page
 const CATCH_UP = 100; // since= page size (API maximum)
 const POLL_MS = 2000; // since= poll while no realtime socket is live
-const POLL_LIVE_MS = 10_000; // slower gap-filling poll while the socket is live
+const POLL_LIVE_MS = 10_000; // slower gap-filling poll while this room's messages are pushed
 const POLL_HIDDEN_MS = 10_000; // background tab
 const GAP_FILL_PAGES = 5; // after a 410, how far back to page to close the gap
 const JUMP_PAGES = 20; // how far back a message link may load: 20 pages of 100
@@ -36,9 +36,9 @@ export type Phase = "loading" | "ready" | "not_found" | "error";
 
 export function useMessages(
   roomId: string,
-  opts: { onSent?: () => void } = {},
+  opts: { onSent: () => void; isSubscribed: () => boolean },
 ) {
-  const { user, realtime, onRealtimeMessage } = useChat();
+  const { user, realtime, onRealtime } = useChat();
 
   const [items, setItems] = useState<Item[]>([]);
   const [phase, setPhase] = useState<Phase>("loading");
@@ -53,12 +53,12 @@ export function useMessages(
   const itemsRef = useRef<Item[]>([]);
   const olderCursorRef = useRef<string>(undefined);
   const realtimeRef = useRef(realtime);
-  const onSentRef = useRef(opts.onSent);
+  const optsRef = useRef(opts);
   useEffect(() => {
     itemsRef.current = items;
     olderCursorRef.current = olderCursor;
     realtimeRef.current = realtime;
-    onSentRef.current = opts.onSent;
+    optsRef.current = opts;
   });
 
   useEffect(() => {
@@ -136,7 +136,7 @@ export function useMessages(
       while (!signal.aborted) {
         const wait = document.hidden
           ? POLL_HIDDEN_MS
-          : realtimeRef.current === "live"
+          : realtimeRef.current === "live" && optsRef.current.isSubscribed()
             ? POLL_LIVE_MS
             : POLL_MS;
         await sleep(wait, signal);
@@ -185,11 +185,13 @@ export function useMessages(
 
   useEffect(
     () =>
-      onRealtimeMessage((m) => {
-        if (m.room_id === roomId)
-          setItems((cur) => mergeMessages(cur, [m], { detectLate: true }));
+      onRealtime((e) => {
+        if (e.type === "message.created" && e.message.room_id === roomId)
+          setItems((cur) =>
+            mergeMessages(cur, [e.message], { detectLate: true }),
+          );
       }),
-    [roomId, onRealtimeMessage],
+    [roomId, onRealtime],
   );
 
   const loadOlder = useCallback(async () => {
@@ -269,7 +271,7 @@ export function useMessages(
           },
         );
         setItems((cur) => mergeMessages(cur, [m]));
-        onSentRef.current?.();
+        optsRef.current.onSent();
       } catch (e) {
         setItems((cur) => markFailed(cur, id, describe(e)));
       }

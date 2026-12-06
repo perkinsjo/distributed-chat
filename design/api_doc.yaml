@@ -263,6 +263,22 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
 
+  /rooms/{roomId}/typing:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      tags: [realtime]
+      operationId: sendTyping
+      summary: Tell the room's subscribers that the caller is typing
+      description: |
+        Pushes a `typing` event over `/ws`. Nothing is stored, and the room is not looked up, so an
+        unknown room also returns `204`. While the user types, call it about every 3 seconds.
+      responses:
+        "204":
+          description: Accepted. Delivery is best effort.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
   /rooms/{roomId}/subscription:
     parameters:
       - $ref: "#/components/parameters/RoomId"
@@ -351,9 +367,9 @@ paths:
       summary: List messages that mention the caller
       description: |
         Messages containing `@` and the caller's user ID, newest first, in rooms the caller is
-        subscribed to. Case is ignored, the ID must not be followed by a letter, digit or
-        underscore, and the caller's own messages are left out. `before` takes a message ID, and
-        `q` searches message bodies.
+        subscribed to. Case is ignored, there must be no letter, digit or underscore right before
+        or after the mention, and the caller's own messages are left out. `before` takes a message
+        ID, and `q` searches message bodies.
       parameters:
         - $ref: "#/components/parameters/Search"
         - $ref: "#/components/parameters/Limit"
@@ -377,9 +393,9 @@ paths:
       summary: Open a real-time WebSocket (served by the realtime gateway)
       description: |
         Upgrades to a push-only WebSocket for the identified user. The server sends a JSON
-        `RealtimeEvent` for every message posted in any room the user is subscribed to, including
-        the user's own messages. Frames sent by the client are ignored. The server sends WebSocket
-        pings; clients must answer with pongs or be disconnected.
+        `RealtimeEvent` for every message posted, and every time someone types, in any room the
+        user is subscribed to, including the user's own. Frames sent by the client are ignored. The
+        server sends WebSocket pings; clients must answer with pongs or be disconnected.
 
         Pushes are not stored. To avoid gaps, clients should open this connection first, then fetch
         history with `GET /rooms/{roomId}/messages`, deduplicating by message ID.
@@ -657,13 +673,22 @@ components:
     RealtimeEvent:
       type: object
       description: Pushed to clients over `/ws`.
-      required: [type, message]
+      required: [type, room_id]
       properties:
         type:
           type: string
-          enum: [message.created]
+          enum: [message.created, typing]
+        room_id:
+          type: string
+          format: uuid
         message:
-          $ref: "#/components/schemas/Message"
+          description: Only in `message.created`.
+          allOf:
+            - $ref: "#/components/schemas/Message"
+        user:
+          description: Only in `typing`. Who is typing.
+          allOf:
+            - $ref: "#/components/schemas/UserId"
 
     Error:
       type: object
