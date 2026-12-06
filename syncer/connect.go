@@ -53,7 +53,7 @@ func connectPeers(ctx context.Context, nodes map[int16]string) (map[int16]*pgxpo
 			}
 			return nil, fmt.Errorf("peer %s: %w", ip, err)
 		}
-		cfg.MaxConns = 1
+		cfg.MaxConns = 2
 
 		pool, err := pgxpool.NewWithConfig(ctx, cfg)
 		if err != nil {

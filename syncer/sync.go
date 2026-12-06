@@ -13,6 +13,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// Longest a read from a peer may take, including connecting. Without it, a read on a
+// connection that was cut off mid-partition hangs long after the network is back.
+// Must be longer than connect_timeout, and long enough to pull a full backlog.
+const pullTimeout = 10 * time.Second
+
 type Message struct {
 	ID         uuid.UUID `db:"id"`
 	RoomID     uuid.UUID `db:"room_id"`
@@ -54,7 +59,9 @@ func syncMessges(ctx context.Context, localPool *pgxpool.Pool, node int16, pool 
 		return
 	}
 
-	rows, err := pool.Query(ctx, "SELECT id, room_id, sender, body, created_at, origin_node, changed_seq FROM messages WHERE changed_seq > $1", lastSeq)
+	pullCtx, cancel := context.WithTimeout(ctx, pullTimeout)
+	defer cancel()
+	rows, err := pool.Query(pullCtx, "SELECT id, room_id, sender, body, created_at, origin_node, changed_seq FROM messages WHERE changed_seq > $1", lastSeq)
 	if err != nil {
 		fmt.Printf("Error reading node %d: %s\n", node, err.Error())
 		return
@@ -118,7 +125,9 @@ func syncRooms(ctx context.Context, localPool *pgxpool.Pool, node int16, pool *p
 		return
 	}
 
-	rows, err := pool.Query(ctx, "SELECT id, name, created_by, created_at, origin_node, changed_seq FROM rooms WHERE changed_seq > $1", lastSeq)
+	pullCtx, cancel := context.WithTimeout(ctx, pullTimeout)
+	defer cancel()
+	rows, err := pool.Query(pullCtx, "SELECT id, name, created_by, created_at, origin_node, changed_seq FROM rooms WHERE changed_seq > $1", lastSeq)
 	if err != nil {
 		fmt.Printf("Error reading node %d: %s\n", node, err.Error())
 		return
@@ -182,7 +191,9 @@ func syncSubscriptions(ctx context.Context, localPool *pgxpool.Pool, node int16,
 		return
 	}
 
-	rows, err := pool.Query(ctx, "SELECT room_id, user_id, subscribed, version, origin_node, changed_seq FROM subscriptions WHERE changed_seq > $1", lastSeq)
+	pullCtx, cancel := context.WithTimeout(ctx, pullTimeout)
+	defer cancel()
+	rows, err := pool.Query(pullCtx, "SELECT room_id, user_id, subscribed, version, origin_node, changed_seq FROM subscriptions WHERE changed_seq > $1", lastSeq)
 	if err != nil {
 		fmt.Printf("Error reading node %d: %s\n", node, err.Error())
 		return
