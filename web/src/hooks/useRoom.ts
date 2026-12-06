@@ -8,12 +8,14 @@ import {
   api,
   describe,
   isAbort,
+  sleep,
   withRetry,
   type Room,
 } from "@/lib/api";
 import { useChat } from "@/components/ChatProvider";
 
 const SUBSCRIBERS_REFRESH_MS = 15_000;
+const REOPEN_MS = 3000;
 
 export function useRoom(roomId: string, refreshKey?: string) {
   const { user, reloadRooms } = useChat();
@@ -23,20 +25,30 @@ export function useRoom(roomId: string, refreshKey?: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
-  // GET /rooms/{id}. Retries a 404 for a few seconds, as the spec asks, because a room
-  // created moments ago on another node may not have synced here yet.
+  // GET /rooms/{id}. Keeps retrying a 404, because a room created on another node may not
+  // have synced here yet, and 5xx / no answer, because the API may be coming back.
   useEffect(() => {
     const ctrl = new AbortController();
-    withRetry(() => api.getRoom(user, roomId, ctrl.signal), {
-      attempts: 5,
-      baseMs: 500,
-      retryIf: (e: ApiError) => e.status === 404 || e.retryable,
-      signal: ctrl.signal,
-    })
-      .then(setRoom)
-      .catch((e) => {
-        if (!isAbort(e)) setError(describe(e));
-      });
+    const retryIf = (e: ApiError) => e.status === 404 || e.retryable;
+    const load = async () => {
+      for (;;) {
+        try {
+          const r = await withRetry(
+            () => api.getRoom(user, roomId, ctrl.signal),
+            { attempts: 5, baseMs: 500, retryIf, signal: ctrl.signal },
+          );
+          setRoom(r);
+          setError(undefined);
+          return;
+        } catch (e) {
+          if (isAbort(e)) return;
+          setError(describe(e));
+          if (!(e instanceof ApiError) || !retryIf(e)) return;
+        }
+        await sleep(REOPEN_MS, ctrl.signal);
+      }
+    };
+    load().catch(() => {}); // only an abort during sleep() gets here
     return () => ctrl.abort();
   }, [roomId, user]);
 
@@ -51,6 +63,7 @@ export function useRoom(roomId: string, refreshKey?: string) {
         const list = await api.listSubscribers(user, roomId, ctrl.signal);
         setSubscribers(list);
         setSubscribed(list.includes(user));
+        setError(undefined); // the API answers again, so drop an old warning
       } catch (e) {
         if (isAbort(e)) return;
       }

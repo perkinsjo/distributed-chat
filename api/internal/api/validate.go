@@ -127,6 +127,9 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 }
 
 func checkText(field, s string, min, max int, allowNewlines bool) error {
+	if !utf8.ValidString(s) {
+		return badRequest(codeInvalidRequest, field+" must be valid UTF-8")
+	}
 	n := utf8.RuneCountInString(s)
 	if n < min || n > max {
 		return badRequest(codeInvalidRequest, fmt.Sprintf("%s must be %d to %d characters", field, min, max))

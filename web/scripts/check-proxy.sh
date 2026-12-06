@@ -60,6 +60,10 @@ M1=$(uuid7)
 check "send message -> 201"                            201 -X POST "${J[@]}" -d "{\"id\":\"$M1\",\"body\":\"hi from the proxy\"}" "$API/rooms/$ROOM/messages?user=alice"
 check "resend same id -> 200"                          200 -X POST "${J[@]}" -d "{\"id\":\"$M1\",\"body\":\"hi from the proxy\"}" "$API/rooms/$ROOM/messages?user=alice"
 NAME='Jos%C3%A9'
+# José's home DB node is not alice's, so wait (up to 15 s) until sync has copied the room there.
+for _ in $(seq 60); do
+  [[ $(curl -s -o /dev/null -w '%{http_code}' "$API/rooms/$ROOM?user=$NAME") == 200 ]] && break; sleep 0.25
+done
 check "non-Latin-1 user via ?user= -> 201"             201 -X POST "${J[@]}" -d "{\"id\":\"$(uuid7)\",\"body\":\"hola\"}" "$API/rooms/$ROOM/messages?user=$NAME"
 grep -q '"sender":"José"' <<<"$BODY"; expect "sender stored as José" $?
 check "newest page"                                    200 "$API/rooms/$ROOM/messages?user=alice&limit=50"

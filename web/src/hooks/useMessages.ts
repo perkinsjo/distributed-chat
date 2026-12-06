@@ -9,6 +9,7 @@ import {
   sleep,
   withRetry,
   type Message,
+  type MessageList,
 } from "@/lib/api";
 import {
   addPending,
@@ -28,6 +29,7 @@ const POLL_MS = 2000; // since= poll while no realtime socket is live
 const POLL_LIVE_MS = 10_000; // slower gap-filling poll while the socket is live
 const POLL_HIDDEN_MS = 10_000; // background tab
 const GAP_FILL_PAGES = 5; // after a 410, how far back to page to close the gap
+const REOPEN_MS = 3000; // pause before trying again to open a room that didn't load
 
 export type Phase = "loading" | "ready" | "not_found" | "error";
 
@@ -97,26 +99,31 @@ export function useMessages(
       );
     };
 
-    const run = async () => {
-      let first;
-      try {
-        first = await withRetry(
-          () => api.listMessages(user, roomId, { limit: PAGE }, signal),
-          {
-            attempts: 5,
-            baseMs: 500,
-            retryIf: (e: ApiError) => e.status === 404 || e.retryable,
-            signal,
-          },
-        );
-      } catch (e) {
-        if (isAbort(e)) return;
-        setPhase(
-          e instanceof ApiError && e.status === 404 ? "not_found" : "error",
-        );
-        setError(describe(e));
-        return;
+    // First page. After a few quick tries the page says what's wrong, but keeps trying:
+    // the room may still be syncing to this node, or the API may be coming back.
+    const openRoom = async (): Promise<MessageList | undefined> => {
+      const retryIf = (e: ApiError) => e.status === 404 || e.retryable;
+      for (;;) {
+        try {
+          return await withRetry(
+            () => api.listMessages(user, roomId, { limit: PAGE }, signal),
+            { attempts: 5, baseMs: 500, retryIf, signal },
+          );
+        } catch (e) {
+          if (isAbort(e)) return undefined;
+          setPhase(
+            e instanceof ApiError && e.status === 404 ? "not_found" : "error",
+          );
+          setError(describe(e));
+          if (!(e instanceof ApiError) || !retryIf(e)) return undefined;
+        }
+        await sleep(REOPEN_MS, signal);
       }
+    };
+
+    const run = async () => {
+      const first = await openRoom();
+      if (!first) return;
       setItems((cur) => mergeMessages(cur, first.messages));
       setOlderCursor(first.messages[first.messages.length - 1]?.id);
       setHasOlder(first.has_more);

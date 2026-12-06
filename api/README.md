@@ -12,30 +12,31 @@ between them when one is down. Owner: Ashutosh.
 
 ## Quick start
 
-Needs Docker Desktop (Compose v2), `curl` and `python3`. Go 1.25+ only for `make run` and `make test`.
+Needs Docker Desktop (Compose v2), `curl` and `python3`. Go 1.25+ only for `make run`, `make test` and `make check` (which also needs Node 20.9+).
 
-```bash
-cd api
-make up       # builds the image; starts Joseph's db1-db3 (ports 5441-5443) + sync1-sync3, API on :8080
-make smoke    # 45 end-to-end checks against every endpoint and status code
-make drills   # failure drills; pauses/stops containers for ~1 min, then restores them
-make down     # stop everything and wipe the local databases
-```
+From the repo root:
 
 | Target                          | What it does                                                |
 | ------------------------------- | ----------------------------------------------------------- |
-| `make run`                      | Runs the API on your machine against the Compose databases  |
-| `make test` / `make vet`        | Unit tests / `gofmt` + `go vet`                             |
-| `make logs`                     | Follows the API's JSON logs                                 |
+| `make`                          | Lists all commands                                          |
+| `make up`                       | Starts db1-db3, sync1-sync3, API (:8080), frontend (:3000)  |
+| `make check`                    | Runs every test: lint, unit, API, frontend, failure drills  |
+| `make down`                     | Stops everything and wipes the local databases              |
+| `make up-api`                   | The stack without the frontend                              |
+| `make smoke` / `make drills`    | End-to-end checks / failure drills                          |
+| `make ps` / `make logs`         | Container and node health / the API's JSON logs             |
 | `make failover`                 | Stops db3 and shows the API still serving from another node |
 | `make compare`                  | Joseph's `compare.sh`: row counts + hash per node           |
+| `cd api && make run`            | Runs the API on your machine against the Compose databases  |
+| `cd api && make vet`            | `gofmt` + `go vet`                                          |
 | `./scripts/smoke.sh <base_url>` | Works against any deployment, e.g. `http://<alb-dns>`       |
 
 > **Local stack:** `docker-compose.yml` pulls in the repo-root `docker-compose.yml` (Joseph's
 > three Postgres 18 nodes, `db/schema.sql`, and one sync worker per node) with `include`, and
-> adds only the API. Sync runs, so users are spread over the nodes like on AWS, and a room
+> adds the API and the frontend. Sync runs, so users are spread over the nodes like on AWS, and a room
 > that was just created can `404` for a user on another node until sync copies it.
-> Run either this or the root `docker compose up`, not both: they use the same container names.
+> `docker compose up` in the repo root still starts only the databases and sync workers. Both
+> use the project name `distributed-chat`, so they share those containers.
 
 ---
 

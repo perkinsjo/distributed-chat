@@ -1,36 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Chat Web (frontend)
 
-## Getting Started
+Next.js 16 frontend for Distributed Live Chat (Group 14). The browser only talks to this app:
+every `/api/*` request is forwarded server-side to the Chat API (`API_URL`), so the API needs
+no CORS. Owner: Ashutosh.
 
-First, run the development server:
+## Quick start
+
+From the repo root, everything in Docker (databases, sync workers, API, frontend):
+
+| Command      | What it does                                                                |
+| ------------ | --------------------------------------------------------------------------- |
+| `make up`    | Starts it on http://localhost:3000 (`make up WEB_PORT=3001` if 3000 is taken) |
+| `make proxy` | 30 checks: pages + every API call through `/api`                            |
+| `make down`  | Stops everything and wipes the local databases                              |
+
+Or the dev server with hot reload (Node 20.9+):
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+make up-api
+make dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open a normal and a private window and sign in as two users. `alice` (db3), `dave` (db2) and
+`sai` (db1) live on different database nodes, so their messages really go through sync.
+`alice`, `bob` and `carol` are all on db3.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Configuration
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable             | Where read          | Notes                                                                            |
+| -------------------- | ------------------- | -------------------------------------------------------------------------------- |
+| `API_URL`            | server, per request | Default `http://localhost:8080`. On AWS: `http://<alb-dns>`                      |
+| `NEXT_PUBLIC_WS_URL` | browser, build time | Optional realtime gateway, e.g. `ws://<alb-dns>/ws`. Empty = poll with `?since=` |
+| `PORT`               | server              | Default 3000                                                                     |
 
-## Learn More
+## How it uses the API
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Identity:** `?user=<name>` on every call (browsers can't put non-Latin-1 names in a header).
+- **IDs:** the client makes a UUIDv7 before the first attempt, and every retry reuses it.
+- **Live updates:** each open room polls `GET …/messages?since=<sync_token>` every 2 s. On `410`
+  it re-lists the room and carries on with the new node's token.
+- **Late arrivals:** a message whose ID is at least 2 s older than one already shown gets an
+  amber ring and an "Arrived late" note.
+- **Health:** the top bar polls `/healthz` every 3 s and shows each database node.

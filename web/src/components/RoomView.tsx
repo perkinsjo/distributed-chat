@@ -4,7 +4,7 @@
 
 import { useMessages } from "@/hooks/useMessages";
 import { useRoom } from "@/hooks/useRoom";
-import { newestSentId, tokenNode } from "@/lib/timeline";
+import { newestSentId } from "@/lib/timeline";
 import { isUuidv7 } from "@/lib/uuid";
 import { useChat } from "./ChatProvider";
 import Composer from "./Composer";
@@ -31,7 +31,7 @@ function Room({ roomId }: { roomId: string }) {
   const msgs = useMessages(roomId, { onSent: () => room.markSubscribed() });
   const room = useRoom(
     roomId,
-    `${newestSentId(msgs.items)}|${tokenNode(msgs.syncToken)}`,
+    `${newestSentId(msgs.items)}|${msgs.syncToken}`,
   );
 
   if (msgs.phase === "loading") return <State loading>Loading room…</State>;
@@ -39,14 +39,14 @@ function Room({ roomId }: { roomId: string }) {
     return (
       <State icon={<SearchIcon />} title="Room not found">
         If someone just created it, it may still be syncing to this database
-        node. Reload in a moment.
+        node. This page keeps checking and opens the room when it arrives.
       </State>
     );
   }
   if (msgs.phase === "error") {
     return (
       <State icon={<AlertIcon />} title="Could not load this room">
-        {msgs.error}
+        {msgs.error} Retrying…
       </State>
     );
   }
