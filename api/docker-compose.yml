@@ -1,0 +1,53 @@
+name: distributed-chat
+
+# Each number before "=" must equal that database's node_info.node_id (its NODE_ID).
+x-db-nodes: &db-nodes "1=postgres://user:password@db1:5432/chatdb?sslmode=disable,2=postgres://user:password@db2:5432/chatdb?sslmode=disable,3=postgres://user:password@db3:5432/chatdb?sslmode=disable"
+
+include:
+  - ../docker-compose.yml
+
+services:
+  api:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      PORT: "8080"
+      DB_NODES: *db-nodes
+      REDIS_ADDR: "redis:6379"
+      DB_ATTEMPT_TIMEOUT: "2s"
+      DB_HEALTH_INTERVAL: "2s"
+      LOG_LEVEL: "info"
+    networks: [chatnet]
+    depends_on:
+      db1: { condition: service_healthy }
+      db2: { condition: service_healthy }
+      db3: { condition: service_healthy }
+
+  redis:
+    image: redis:7-alpine
+    networks: [chatnet]
+
+  gateway:
+    build:
+      context: .
+      args: { CMD: ./cmd/gateway }
+    ports: ["8081:8080"]
+    environment:
+      DB_NODES: *db-nodes
+      REDIS_ADDR: "redis:6379"
+    networks: [chatnet]
+    depends_on:
+      db1: { condition: service_healthy }
+      db2: { condition: service_healthy }
+      db3: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  web:
+    build:
+      context: ../web
+      args: { NEXT_PUBLIC_WS_URL: "ws://localhost:8081/ws" }
+    ports: ["${WEB_PORT:-3000}:3000"]
+    environment:
+      API_URL: "http://api:8080"
+    networks: [chatnet]
+    depends_on: [api]
