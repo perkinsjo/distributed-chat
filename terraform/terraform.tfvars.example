@@ -1,0 +1,19 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+#   cp terraform.tfvars.example terraform.tfvars
+
+# Required: your public IP, allowed to SSH into the DB nodes.
+# Find it with: curl -s https://checkip.amazonaws.com
+my_ip_cidr = "203.0.113.10/32"
+
+# Everything below is optional; the values shown are the defaults.
+# aws_region         = "us-east-1"
+# service_name       = "chat"
+# db_node_count      = 3
+# db_instance_type   = "t3.small"
+# ecs_count          = 2
+# api_cpu            = 256   # Fargate pair with api_memory: 256/512, 512/1024, 1024/2048
+# api_memory         = 512
+# min_capacity       = 2
+# max_capacity       = 4
+# cpu_target         = 70
+# log_retention_days = 3
