@@ -6,12 +6,14 @@ Deploys the chat system to AWS Learner Lab (us-east-1):
 |---|---|
 | Network | VPC `10.0.0.0/16`, two public subnets in two AZs, internet gateway, security groups |
 | Chat API | ECR repo, image built from `../api`, ECS Fargate service (2–4 tasks, CPU autoscaling) |
-| Load balancer | ALB on port 80, health check on `/healthz` |
+| Load balancer | ALB on port 80, health check on `/healthz`; `/ws` goes to the realtime gateway, everything else to the API |
+| Realtime | ElastiCache Redis (one `cache.t3.micro` node) and the gateway (`../api/cmd/gateway`) as a second ECS service, 1 task, in its own cluster |
 | Database | 3 EC2 nodes running Postgres 16 in Docker, fixed private IPs, schema loaded on first boot |
-| Observability | CloudWatch log group for the API, one dashboard |
+| Observability | CloudWatch log group for the API and gateway, one dashboard |
 
-Security groups: the ALB is open on port 80; API tasks only accept traffic from the ALB;
-Postgres (5432) only accepts the API tasks and the other DB nodes; SSH (22) only accepts `my_ip_cidr`.
+Security groups: the ALB is open on port 80; API and gateway tasks only accept traffic from the ALB;
+Postgres (5432) only accepts the tasks and the other DB nodes; Redis (6379) only accepts the tasks;
+SSH (22) only accepts `my_ip_cidr`.
 
 ## Prerequisites
 
@@ -37,7 +39,8 @@ terraform plan        # read it: anything that says "must be replaced" on a DB n
 terraform apply
 ```
 
-The first apply takes about 5–10 minutes. API tasks may restart once or twice while the
+The first apply takes about 5–10 minutes, plus however long ElastiCache takes to create
+Redis: the API and gateway wait for it. API tasks may restart once or twice while the
 DB nodes finish booting (Docker install and initdb); that settles on its own.
 
 Outputs:
@@ -49,8 +52,12 @@ Outputs:
 | `db_node_public_ips` | SSH targets |
 | `db_node_private_ips` | Addresses the API and sync use |
 | `ecs_cluster_name`, `ecs_service_name` | For `aws ecs` commands |
+| `ws_url` | The gateway, `ws://<alb-dns>/ws`. Build the web app with it: `NEXT_PUBLIC_WS_URL=$(terraform output -raw ws_url)` |
 
-Redeploying the API after a code change is just `terraform apply`: the image is rebuilt
+`NEXT_PUBLIC_WS_URL` is compiled into the web app's browser code, so the web image has to be
+rebuilt after the ALB is recreated. Built without it, the web app polls instead.
+
+Redeploying the API after a code change is just `terraform apply`: the API and gateway images are rebuilt
 when a build input changes (non-test `.go` files, `go.mod`, `go.sum`, `Dockerfile`), and
 ECS rolls out the new digest. Edits to docs, tests, scripts or compose files in `../api`
 do not rebuild or restart the API, so they are safe during an experiment. If the API ever

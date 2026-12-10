@@ -29,6 +29,11 @@ locals {
     ["Dockerfile", "go.mod", "go.sum"],
     [for f in fileset(local.api_dir, "**/*.go") : f if !endswith(f, "_test.go")],
   )
+
+  # CRLF stripped so Windows and macOS/Linux checkouts hash the same
+  api_src_hash = sha1(join("", [
+    for f in local.api_build_inputs : "${f}:${sha1(replace(file("${local.api_dir}/${f}"), "\r\n", "\n"))}"
+  ]))
 }
 
 # rebuilds the image whenever a build input changes
@@ -40,18 +45,31 @@ resource "docker_image" "api" {
     platform = "linux/amd64"
   }
 
-  # CRLF stripped so Windows and macOS/Linux checkouts hash the same
-  triggers = {
-    src = sha1(join("", [
-      for f in local.api_build_inputs : "${f}:${sha1(replace(file("${local.api_dir}/${f}"), "\r\n", "\n"))}"
-    ]))
-  }
+  triggers = { src = local.api_src_hash }
 }
 
 resource "docker_registry_image" "api" {
   name          = docker_image.api.name
   keep_remotely = true
   triggers      = { image_id = docker_image.api.image_id }
+}
+
+resource "docker_image" "gateway" {
+  name = "${module.ecr.repository_url}:gateway"
+
+  build {
+    context    = local.api_dir
+    platform   = "linux/amd64"
+    build_args = { CMD = "./cmd/gateway" }
+  }
+
+  triggers = { src = local.api_src_hash }
+}
+
+resource "docker_registry_image" "gateway" {
+  name          = docker_image.gateway.name
+  keep_remotely = true
+  triggers      = { image_id = docker_image.gateway.image_id }
 }
 
 module "db_nodes" {
@@ -72,6 +90,13 @@ module "alb" {
   vpc_id            = module.network.vpc_id
   subnet_ids        = module.network.public_subnet_ids
   security_group_id = module.network.alb_security_group_id
+}
+
+module "redis" {
+  source            = "./modules/redis"
+  service_name      = var.service_name
+  subnet_ids        = module.network.public_subnet_ids
+  security_group_id = module.network.redis_security_group_id
 }
 
 locals {
@@ -108,6 +133,7 @@ module "ecs" {
     DB_ATTEMPT_TIMEOUT = "2s"
     DB_HEALTH_INTERVAL = "2s"
     LOG_LEVEL          = "info"
+    REDIS_ADDR         = module.redis.address
   }
 
   # the listener has to exist before tasks register, and the DB nodes should be up first
@@ -123,4 +149,31 @@ module "autoscaling" {
   cpu_target         = var.cpu_target
   scale_out_cooldown = var.scale_out_cooldown
   scale_in_cooldown  = var.scale_in_cooldown
+}
+
+module "gateway" {
+  source = "./modules/ecs"
+
+  service_name = "${var.service_name}-gateway"
+  image        = "${module.ecr.repository_url}@${docker_registry_image.gateway.sha256_digest}"
+
+  container_port     = var.container_port
+  subnet_ids         = module.network.public_subnet_ids
+  security_group_ids = [module.network.ecs_security_group_id]
+  execution_role_arn = data.aws_iam_role.lab_role.arn
+  task_role_arn      = data.aws_iam_role.lab_role.arn
+  log_group_name     = module.logging.log_group_name
+  ecs_count          = var.gateway_count
+  region             = var.aws_region
+  target_group_arn   = module.alb.gateway_target_group_arn
+
+  environment = {
+    PORT               = tostring(var.container_port)
+    DB_NODES           = local.db_nodes_env
+    DB_ATTEMPT_TIMEOUT = "2s"
+    DB_HEALTH_INTERVAL = "2s"
+    REDIS_ADDR         = module.redis.address
+  }
+
+  depends_on = [module.alb, module.db_nodes, module.redis]
 }

@@ -21,3 +21,7 @@ output "ecs_service_name" {
 output "dashboard_url" {
   value = "https://${var.aws_region}.console.aws.amazon.com/cloudwatch/home?region=${var.aws_region}#dashboards:name=${aws_cloudwatch_dashboard.main.dashboard_name}"
 }
+
+output "ws_url" {
+  value = "ws://${module.alb.alb_dns_name}/ws"
+}
