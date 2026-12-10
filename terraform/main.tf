@@ -205,6 +205,8 @@ resource "docker_image" "web" {
 
   build {
     context    = local.web_dir
+    dockerfile = abspath("${local.web_dir}/Dockerfile")
+    builder    = "default"
     platform   = "linux/amd64"
     build_args = { NEXT_PUBLIC_WS_URL = local.ws_url }
   }

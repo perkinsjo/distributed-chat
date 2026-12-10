@@ -40,9 +40,11 @@ terraform plan        # read it: anything that says "must be replaced" on a DB n
 terraform apply
 ```
 
-The first apply takes about 5–10 minutes, plus however long ElastiCache takes to create
-Redis: the API and gateway wait for it. API tasks may restart once or twice while the
-DB nodes finish booting (Docker install and initdb); that settles on its own.
+`terraform apply` only finishes once the API, gateway and web services are running and
+passing their load balancer health checks, so the URLs in the outputs work as soon as they
+are printed. The first apply takes about 5–10 minutes, plus however long ElastiCache takes
+to create Redis. API tasks may restart once or twice while the DB nodes finish booting
+(Docker install and initdb); apply waits through that.
 
 Outputs:
 
