@@ -83,3 +83,8 @@ variable "gateway_count" {
   type    = number
   default = 1
 }
+
+variable "web_port" {
+  type    = number
+  default = 3000
+}

@@ -23,5 +23,9 @@ output "dashboard_url" {
 }
 
 output "ws_url" {
-  value = "ws://${module.alb.alb_dns_name}/ws"
+  value = local.ws_url
+}
+
+output "web_url" {
+  value = "http://${module.alb.alb_dns_name}:${var.web_port}"
 }
