@@ -28,6 +28,5 @@ Each step is one commit. When a step is done, add a line to the log with its com
 - Step 9 (14b0448): README and tfvars example, Windows-safe DB user data, DB nodes never replaced by apply, API rebuilt only on code changes, api_cpu/api_memory, DB down/up widget
 
 ## Waiting on other components
-- Joseph: sync worker reads DB credentials and peers from env. Then infra runs it on each DB node.
-- Ashutosh / Joseph: `node_info` schema with `db/init/02-node-id.sh`. Then infra passes `NODE_ID` to each node.
+- Joseph: sync worker reads DB credentials from env. Then infra runs it on each DB node.
 - Joseph: sync worker emits replication lag. Then infra adds the lag widget.

@@ -101,7 +101,7 @@ Stopping the EC2 instance also works; the data volume survives a stop/start.
 ## Rebuilding DB nodes
 
 Terraform deliberately ignores changes to a DB node's AMI and user data, so a new
-Amazon Linux release or an edit to `api/schema.sql` never replaces nodes (and deletes their
+Amazon Linux release or an edit to `db/schema.sql` never replaces nodes (and deletes their
 data) as a side effect of `apply`. The schema is only loaded on a node's first boot.
 
 To apply a new schema, or to start from empty databases, replace the nodes explicitly:
@@ -139,6 +139,6 @@ log group and dashboard are all deleted with it.
 
 These depend on work in other components and will be added once it lands:
 
-- **Sync worker on each DB node.** Placeholder at the end of `modules/db_nodes/user_data.sh.tpl`.
-- **Per-node `node_info.node_id`.** Needed by the newer schema on `ashutosh/rest-api`.
+- **Sync worker on each DB node.** Needs the syncer to read its DB credentials from env.
+  Placeholder at the end of `modules/db_nodes/user_data.sh.tpl`.
 - **Replication-lag widget** on the dashboard, from metrics or logs the sync worker emits.

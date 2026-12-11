@@ -62,7 +62,8 @@ module "db_nodes" {
   subnet_ids        = module.network.public_subnet_ids
   subnet_cidrs      = module.network.public_subnet_cidrs
   security_group_id = module.network.db_security_group_id
-  schema            = file("${path.module}/../api/schema.sql")
+  schema            = file("${path.module}/../db/schema.sql")
+  node_id_script    = file("${path.module}/../db/init/02-node-id.sh")
 }
 
 module "alb" {

@@ -31,6 +31,11 @@ variable "schema" {
   type = string
 }
 
+# sets node_info.node_id from NODE_ID on first boot
+variable "node_id_script" {
+  type = string
+}
+
 variable "db_name" {
   type    = string
   default = "chat"
