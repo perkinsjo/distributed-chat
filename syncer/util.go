@@ -5,10 +5,57 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func loadConfig() (Config, error) {
+	var cfg Config
+	var missing []string
+	get := func(name string) string {
+		v := strings.TrimSpace(os.Getenv(name))
+		if v == "" {
+			missing = append(missing, name)
+		}
+		return v
+	}
+
+	nodeID := get("NODE_ID")
+	cfg.DBUser = get("DB_USER")
+	cfg.DBPassword = get("DB_PASSWORD")
+	cfg.DBName = get("DB_NAME")
+	peers := get("PEERS")
+	if len(missing) > 0 {
+		return Config{}, fmt.Errorf("missing environment variables: %s", strings.Join(missing, ", "))
+	}
+
+	id, err := strconv.ParseInt(nodeID, 10, 16)
+	if err != nil || id < 1 {
+		return Config{}, fmt.Errorf("NODE_ID %q: must be a positive integer", nodeID)
+	}
+	cfg.NodeID = int16(id)
+
+	cfg.Peers = make(map[int16]string)
+	for _, entry := range strings.Split(peers, ",") {
+		idStr, addr, ok := strings.Cut(strings.TrimSpace(entry), ":")
+		peerID, err := strconv.ParseInt(strings.TrimSpace(idStr), 10, 16)
+		if !ok || err != nil || peerID < 1 || strings.TrimSpace(addr) == "" {
+			return Config{}, fmt.Errorf("PEERS entry %q: expected id:address", entry)
+		}
+		if int16(peerID) == cfg.NodeID {
+			return Config{}, fmt.Errorf("PEERS lists this node's own ID %d", peerID)
+		}
+		if _, dup := cfg.Peers[int16(peerID)]; dup {
+			return Config{}, fmt.Errorf("PEERS lists node %d twice", peerID)
+		}
+		cfg.Peers[int16(peerID)] = strings.TrimSpace(addr)
+	}
+	return cfg, nil
+}
 
 // returns latest version for the given column and node
 func readBookmark(ctx context.Context, local *pgxpool.Pool, peer int16, column string) (int64, error) {
