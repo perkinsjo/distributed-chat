@@ -49,7 +49,7 @@ type Subscription struct {
 // These functions all do pretty much the same thing
 // 1. Read latest version
 // 2. Request Peer for all items new than version
-// 3. Merge Peer data with local DB. On Conflict, take item from highest node ID (messages/rooms), or last write (subscriptions)
+// 3. Merge Peer data with local DB. On Conflict, take item from lowest node ID (messages/rooms), or last write (subscriptions)
 // 4. Update sync table to reflect new latest version
 
 func syncMessges(ctx context.Context, localPool *pgxpool.Pool, node int16, pool *pgxpool.Pool) {
@@ -90,6 +90,7 @@ func syncMessges(ctx context.Context, localPool *pgxpool.Pool, node int16, pool 
 		return
 	}
 
+	var lag lagStats
 	err = runTransaction(ctx, localPool, "last_seq_messages", node, maxChangeSeq, func(tx pgx.Tx) error {
 		results := tx.SendBatch(ctx, batch)
 		for _, r := range pulled {
@@ -105,6 +106,8 @@ func syncMessges(ctx context.Context, localPool *pgxpool.Pool, node int16, pool 
 			}
 			if overwritten {
 				log.Printf("ID collision: message %s replaced by node %d's version\n", id, r.OriginNode)
+			} else {
+				lag.add(r.CreatedAt)
 			}
 		}
 		if err := results.Close(); err != nil {
@@ -114,6 +117,8 @@ func syncMessges(ctx context.Context, localPool *pgxpool.Pool, node int16, pool 
 	})
 	if err != nil {
 		fmt.Printf("Error performing transaction: %s\n", err.Error())
+	} else {
+		lag.log("messages", node)
 	}
 
 }
@@ -156,6 +161,7 @@ func syncRooms(ctx context.Context, localPool *pgxpool.Pool, node int16, pool *p
 		return
 	}
 
+	var lag lagStats
 	err = runTransaction(ctx, localPool, "last_seq_rooms", node, maxChangeSeq, func(tx pgx.Tx) error {
 		results := tx.SendBatch(ctx, batch)
 		for _, r := range pulled {
@@ -171,6 +177,8 @@ func syncRooms(ctx context.Context, localPool *pgxpool.Pool, node int16, pool *p
 			}
 			if overwritten {
 				log.Printf("ID collision: room %s replaced by node %d's version\n", id, r.OriginNode)
+			} else {
+				lag.add(r.CreatedAt)
 			}
 		}
 		if err := results.Close(); err != nil {
@@ -181,6 +189,8 @@ func syncRooms(ctx context.Context, localPool *pgxpool.Pool, node int16, pool *p
 
 	if err != nil {
 		fmt.Printf("Error performing transaction: %s\n", err.Error())
+	} else {
+		lag.log("rooms", node)
 	}
 }
 
