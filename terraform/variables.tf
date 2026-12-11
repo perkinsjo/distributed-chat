@@ -88,3 +88,15 @@ variable "web_port" {
   type    = number
   default = 3000
 }
+
+variable "syncer_ecr_repository_name" {
+  type    = string
+  default = "chat-syncer"
+}
+
+# Set false if the lab blocks CloudWatch Logs for EC2; the lag widget is then left off
+# the dashboard and worker logs stay on each node (sudo docker logs syncer).
+variable "enable_sync_cloudwatch_logs" {
+  type    = bool
+  default = true
+}

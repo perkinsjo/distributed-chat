@@ -1,17 +1,18 @@
 locals {
-  cluster   = module.ecs.cluster_name
-  service   = module.ecs.service_name
-  alb       = module.alb.alb_arn_suffix
-  tg        = module.alb.target_group_arn_suffix
-  db_ids    = module.db_nodes.instance_ids
-  log_group = module.logging.log_group_name
+  cluster        = module.ecs.cluster_name
+  service        = module.ecs.service_name
+  alb            = module.alb.alb_arn_suffix
+  tg             = module.alb.target_group_arn_suffix
+  db_ids         = module.db_nodes.instance_ids
+  log_group      = module.logging.log_group_name
+  sync_log_group = module.db_nodes.syncer_log_group # null when sync CloudWatch logs are off
 }
 
 resource "aws_cloudwatch_dashboard" "main" {
   dashboard_name = "${var.service_name}-dashboard"
 
   dashboard_body = jsonencode({
-    widgets = [
+    widgets = concat([
       {
         type = "metric", x = 0, y = 0, width = 8, height = 6
         properties = {
@@ -103,6 +104,18 @@ resource "aws_cloudwatch_dashboard" "main" {
           query  = "SOURCE '${local.log_group}' | filter msg like /db node (down|up|marked down)/ | sort @timestamp desc | display @timestamp, msg, node, err, @logStream | limit 50"
         }
       }
-    ]
+      ],
+      # Replication lag from the sync workers' replication_lag log lines: time from a
+      # row's original write to its arrival on another node (messages and rooms only).
+      # Spikes after a partition are expected; they last about as long as the partition did.
+      [for lg in compact([local.sync_log_group]) : {
+        type = "log", x = 0, y = 24, width = 24, height = 6
+        properties = {
+          title  = "Replication lag (ms)"
+          region = var.aws_region, view = "timeSeries"
+          query  = "SOURCE '${lg}' | filter @message like /replication_lag/ | parse @message /table=(?<table>\\S+) peer=(?<peer>\\d+) rows=(?<rows>\\d+) max_ms=(?<max_ms>\\d+) avg_ms=(?<avg_ms>\\d+)/ | stats max(max_ms) as max_lag_ms, avg(avg_ms) as avg_lag_ms by bin(1m)"
+        }
+      }]
+    )
   })
 }

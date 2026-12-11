@@ -29,3 +29,7 @@ output "ws_url" {
 output "web_url" {
   value = "http://${module.alb.alb_dns_name}:${var.web_port}"
 }
+
+output "syncer_log_group" {
+  value = module.db_nodes.syncer_log_group
+}

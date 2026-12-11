@@ -16,6 +16,11 @@ module "ecr" {
   repository_name = var.ecr_repository_name
 }
 
+module "ecr_syncer" {
+  source          = "./modules/ecr"
+  repository_name = var.syncer_ecr_repository_name
+}
+
 module "logging" {
   source            = "./modules/logging"
   service_name      = var.service_name
@@ -23,12 +28,17 @@ module "logging" {
 }
 
 locals {
-  api_dir = "${path.module}/../api"
+  api_dir    = "${path.module}/../api"
+  syncer_dir = "${path.module}/../syncer"
 
   # only files that go into the image, so docs/tests/scripts edits don't redeploy
   api_build_inputs = concat(
     ["Dockerfile", "go.mod", "go.sum"],
     [for f in fileset(local.api_dir, "**/*.go") : f if !endswith(f, "_test.go")],
+  )
+  syncer_build_inputs = concat(
+    ["Dockerfile", "go.mod", "go.sum"],
+    [for f in fileset(local.syncer_dir, "**/*.go") : f if !endswith(f, "_test.go")],
   )
 
   # CRLF stripped so Windows and macOS/Linux checkouts hash the same
@@ -37,22 +47,43 @@ locals {
   ]))
 }
 
-# rebuilds the image whenever a build input changes
-resource "docker_image" "api" {
-  name = "${module.ecr.repository_url}:latest"
+# Built with the Docker CLI (same as a manual `docker build`), because the provider's
+# built-in build fails on this directory with a corrupted build context.
+resource "terraform_data" "api_build" {
+  triggers_replace = local.api_src_hash
 
-  build {
-    context  = local.api_dir
-    platform = "linux/amd64"
+  provisioner "local-exec" {
+    command = "docker build --platform linux/amd64 -t ${module.ecr.repository_url}:latest ${local.api_dir}"
   }
-
-  triggers = { src = local.api_src_hash }
 }
 
 resource "docker_registry_image" "api" {
-  name          = docker_image.api.name
+  name          = "${module.ecr.repository_url}:latest"
   keep_remotely = true
-  triggers      = { image_id = docker_image.api.image_id }
+  triggers      = { build = terraform_data.api_build.id }
+}
+
+# Sync worker image, built and pushed like the API's. Running nodes don't pick up a new
+# image on their own; see "Updating the sync worker" in the README.
+resource "docker_image" "syncer" {
+  name = "${module.ecr_syncer.repository_url}:latest"
+
+  build {
+    context  = local.syncer_dir
+    platform = "linux/amd64"
+  }
+
+  triggers = {
+    src = sha1(join("", [
+      for f in local.syncer_build_inputs : "${f}:${sha1(replace(file("${local.syncer_dir}/${f}"), "\r\n", "\n"))}"
+    ]))
+  }
+}
+
+resource "docker_registry_image" "syncer" {
+  name          = docker_image.syncer.name
+  keep_remotely = true
+  triggers      = { image_id = docker_image.syncer.image_id }
 }
 
 resource "docker_image" "gateway" {
@@ -76,6 +107,7 @@ resource "docker_registry_image" "gateway" {
 module "db_nodes" {
   source            = "./modules/db_nodes"
   service_name      = var.service_name
+  aws_region        = var.aws_region
   node_count        = var.db_node_count
   instance_type     = var.db_instance_type
   subnet_ids        = module.network.public_subnet_ids
@@ -83,6 +115,10 @@ module "db_nodes" {
   security_group_id = module.network.db_security_group_id
   schema            = file("${path.module}/../db/schema.sql")
   node_id_script    = file("${path.module}/../db/init/02-node-id.sh")
+
+  syncer_image           = docker_image.syncer.name
+  syncer_image_digest    = docker_registry_image.syncer.sha256_digest
+  enable_cloudwatch_logs = var.enable_sync_cloudwatch_logs
 }
 
 module "alb" {

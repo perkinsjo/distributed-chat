@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"os/signal"
 	"syscall"
@@ -11,18 +12,29 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+type Config struct {
+	NodeID     int16
+	DBUser     string
+	DBPassword string
+	DBName     string
+	Peers      map[int16]string
+}
+
 func main() {
-	peers := getPeers()
+	cfg, err := loadConfig()
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	localPool, err := connectLocal(ctx)
+	localPool, err := connectLocal(ctx, cfg)
 	if err != nil {
 		fmt.Printf("Error connecting local: %s\n", err.Error())
 		return
 	}
-	pools, err := connectPeers(ctx, peers)
+	pools, err := connectPeers(ctx, cfg, cfg.Peers)
 	if err != nil {
 		fmt.Printf("Error connecting peers: %s\n", err.Error())
 		return

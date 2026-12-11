@@ -50,6 +50,9 @@ services:
     environment:
       NODE_ID: "1"
       PEERS: "2:db2,3:db3"
+      DB_USER: user
+      DB_PASSWORD: password
+      DB_NAME: chatdb
     depends_on: { db1: { condition: service_healthy } }
   sync2:
     <<: *sync
@@ -57,6 +60,9 @@ services:
     environment:
       NODE_ID: "2"
       PEERS: "1:db1,3:db3"
+      DB_USER: user
+      DB_PASSWORD: password
+      DB_NAME: chatdb
     depends_on: { db2: { condition: service_healthy } }
   sync3:
     <<: *sync
@@ -64,6 +70,9 @@ services:
     environment:
       NODE_ID: "3"
       PEERS: "1:db1,2:db2"
+      DB_USER: user
+      DB_PASSWORD: password
+      DB_NAME: chatdb
     depends_on: { db3: { condition: service_healthy } }
 
 networks:
