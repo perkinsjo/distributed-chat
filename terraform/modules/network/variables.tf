@@ -9,3 +9,7 @@ variable "container_port" {
 variable "my_ip_cidr" {
   type = string
 }
+
+variable "web_port" {
+  type = number
+}

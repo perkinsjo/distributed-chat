@@ -17,3 +17,4 @@ my_ip_cidr = "203.0.113.10/32"
 # max_capacity       = 4
 # cpu_target         = 70
 # log_retention_days = 3
+# gateway_count      = 1

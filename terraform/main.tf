@@ -7,6 +7,7 @@ module "network" {
   source         = "./modules/network"
   service_name   = var.service_name
   container_port = var.container_port
+  web_port       = var.web_port
   my_ip_cidr     = var.my_ip_cidr
 }
 
@@ -39,6 +40,8 @@ locals {
     ["Dockerfile", "go.mod", "go.sum"],
     [for f in fileset(local.syncer_dir, "**/*.go") : f if !endswith(f, "_test.go")],
   )
+
+  # CRLF stripped so Windows and macOS/Linux checkouts hash the same
   api_src_hash = sha1(join("", [
     for f in local.api_build_inputs : "${f}:${sha1(replace(file("${local.api_dir}/${f}"), "\r\n", "\n"))}"
   ]))
@@ -83,6 +86,24 @@ resource "docker_registry_image" "syncer" {
   triggers      = { image_id = docker_image.syncer.image_id }
 }
 
+resource "docker_image" "gateway" {
+  name = "${module.ecr.repository_url}:gateway"
+
+  build {
+    context    = local.api_dir
+    platform   = "linux/amd64"
+    build_args = { CMD = "./cmd/gateway" }
+  }
+
+  triggers = { src = local.api_src_hash }
+}
+
+resource "docker_registry_image" "gateway" {
+  name          = docker_image.gateway.name
+  keep_remotely = true
+  triggers      = { image_id = docker_image.gateway.image_id }
+}
+
 module "db_nodes" {
   source            = "./modules/db_nodes"
   service_name      = var.service_name
@@ -92,7 +113,8 @@ module "db_nodes" {
   subnet_ids        = module.network.public_subnet_ids
   subnet_cidrs      = module.network.public_subnet_cidrs
   security_group_id = module.network.db_security_group_id
-  schema            = file("${path.module}/../api/schema.sql")
+  schema            = file("${path.module}/../db/schema.sql")
+  node_id_script    = file("${path.module}/../db/init/02-node-id.sh")
 
   syncer_image           = docker_image.syncer.name
   syncer_image_digest    = docker_registry_image.syncer.sha256_digest
@@ -103,9 +125,17 @@ module "alb" {
   source            = "./modules/alb"
   service_name      = var.service_name
   container_port    = var.container_port
+  web_port          = var.web_port
   vpc_id            = module.network.vpc_id
   subnet_ids        = module.network.public_subnet_ids
   security_group_id = module.network.alb_security_group_id
+}
+
+module "redis" {
+  source            = "./modules/redis"
+  service_name      = var.service_name
+  subnet_ids        = module.network.public_subnet_ids
+  security_group_id = module.network.redis_security_group_id
 }
 
 locals {
@@ -142,6 +172,7 @@ module "ecs" {
     DB_ATTEMPT_TIMEOUT = "2s"
     DB_HEALTH_INTERVAL = "2s"
     LOG_LEVEL          = "info"
+    REDIS_ADDR         = module.redis.address
   }
 
   # the listener has to exist before tasks register, and the DB nodes should be up first
@@ -157,4 +188,96 @@ module "autoscaling" {
   cpu_target         = var.cpu_target
   scale_out_cooldown = var.scale_out_cooldown
   scale_in_cooldown  = var.scale_in_cooldown
+}
+
+module "gateway" {
+  source = "./modules/ecs"
+
+  service_name = "${var.service_name}-gateway"
+  image        = "${module.ecr.repository_url}@${docker_registry_image.gateway.sha256_digest}"
+
+  container_port     = var.container_port
+  subnet_ids         = module.network.public_subnet_ids
+  security_group_ids = [module.network.ecs_security_group_id]
+  execution_role_arn = data.aws_iam_role.lab_role.arn
+  task_role_arn      = data.aws_iam_role.lab_role.arn
+  log_group_name     = module.logging.log_group_name
+  ecs_count          = var.gateway_count
+  region             = var.aws_region
+  target_group_arn   = module.alb.gateway_target_group_arn
+
+  environment = {
+    PORT               = tostring(var.container_port)
+    DB_NODES           = local.db_nodes_env
+    DB_ATTEMPT_TIMEOUT = "2s"
+    DB_HEALTH_INTERVAL = "2s"
+    REDIS_ADDR         = module.redis.address
+  }
+
+  depends_on = [module.alb, module.db_nodes, module.redis]
+}
+
+module "ecr_web" {
+  source          = "./modules/ecr"
+  repository_name = "${var.service_name}-web"
+}
+
+locals {
+  web_dir = "${path.module}/../web"
+
+  web_build_inputs = concat(
+    ["Dockerfile", "package.json", "package-lock.json", "next.config.ts", "tsconfig.json"],
+    [for f in fileset(local.web_dir, "src/**/*.{ts,tsx,css}") : f],
+  )
+
+  web_src_hash = sha1(join("", [
+    for f in local.web_build_inputs : "${f}:${sha1(replace(file("${local.web_dir}/${f}"), "\r\n", "\n"))}"
+  ]))
+
+  ws_url = "ws://${module.alb.alb_dns_name}/ws"
+}
+
+resource "docker_image" "web" {
+  name = "${module.ecr_web.repository_url}:latest"
+
+  build {
+    context    = local.web_dir
+    dockerfile = abspath("${local.web_dir}/Dockerfile")
+    builder    = "default"
+    platform   = "linux/amd64"
+    build_args = { NEXT_PUBLIC_WS_URL = local.ws_url }
+  }
+
+  triggers = { src = local.web_src_hash, ws_url = local.ws_url }
+}
+
+resource "docker_registry_image" "web" {
+  name          = docker_image.web.name
+  keep_remotely = true
+  triggers      = { image_id = docker_image.web.image_id }
+}
+
+module "web" {
+  source = "./modules/ecs"
+
+  service_name = "${var.service_name}-web"
+  image        = "${module.ecr_web.repository_url}@${docker_registry_image.web.sha256_digest}"
+
+  container_port     = var.web_port
+  subnet_ids         = module.network.public_subnet_ids
+  security_group_ids = [module.network.ecs_security_group_id]
+  execution_role_arn = data.aws_iam_role.lab_role.arn
+  task_role_arn      = data.aws_iam_role.lab_role.arn
+  log_group_name     = module.logging.log_group_name
+  ecs_count          = 1
+  cpu                = "512"
+  memory             = "1024"
+  region             = var.aws_region
+  target_group_arn   = module.alb.web_target_group_arn
+
+  environment = {
+    API_URL = "http://${module.alb.alb_dns_name}"
+  }
+
+  depends_on = [module.alb]
 }

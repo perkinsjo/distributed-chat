@@ -43,6 +43,11 @@ variable "schema" {
   description = "Full schema, including node_info, sync_state and the sync triggers"
 }
 
+# sets node_info.node_id from NODE_ID on first boot
+variable "node_id_script" {
+  type = string
+}
+
 variable "db_name" {
   type    = string
   default = "chat"

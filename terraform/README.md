@@ -6,12 +6,15 @@ Deploys the chat system to AWS Learner Lab (us-east-1):
 |---|---|
 | Network | VPC `10.0.0.0/16`, two public subnets in two AZs, internet gateway, security groups |
 | Chat API | ECR repo, image built from `../api`, ECS Fargate service (2–4 tasks, CPU autoscaling) |
-| Load balancer | ALB on port 80, health check on `/healthz` |
+| Load balancer | ALB on port 80, health check on `/healthz`; `/ws` goes to the realtime gateway, everything else to the API. Port 3000 goes to the web app |
+| Realtime | ElastiCache Redis (one `cache.t3.micro` node) and the gateway (`../api/cmd/gateway`) as a second ECS service, 1 task, in its own cluster |
+| Web app | ECR repo `chat-web`, image built from `../web`, ECS service (1 task, 0.5 vCPU / 1 GB) in its own cluster |
 | Database | 3 EC2 nodes running Postgres 16 in Docker, fixed private IPs, schema loaded on first boot |
-| Observability | CloudWatch log group for the API, one dashboard |
+| Observability | CloudWatch log group for the API, gateway and web app, one dashboard |
 
-Security groups: the ALB is open on port 80; API tasks only accept traffic from the ALB;
-Postgres (5432) only accepts the API tasks and the other DB nodes; SSH (22) only accepts `my_ip_cidr`.
+Security groups: the ALB is open on ports 80 and 3000; API, gateway and web tasks only accept traffic from the ALB;
+Postgres (5432) only accepts the tasks and the other DB nodes; Redis (6379) only accepts the tasks;
+SSH (22) only accepts `my_ip_cidr`.
 
 ## Prerequisites
 
@@ -37,8 +40,11 @@ terraform plan        # read it: anything that says "must be replaced" on a DB n
 terraform apply
 ```
 
-The first apply takes about 5–10 minutes. API tasks may restart once or twice while the
-DB nodes finish booting (Docker install and initdb); that settles on its own.
+`terraform apply` only finishes once the API, gateway and web services are running and
+passing their load balancer health checks, so the URLs in the outputs work as soon as they
+are printed. The first apply takes about 5–10 minutes, plus however long ElastiCache takes
+to create Redis. API tasks may restart once or twice while the DB nodes finish booting
+(Docker install and initdb); apply waits through that.
 
 Outputs:
 
@@ -49,8 +55,14 @@ Outputs:
 | `db_node_public_ips` | SSH targets |
 | `db_node_private_ips` | Addresses the API and sync use |
 | `ecs_cluster_name`, `ecs_service_name` | For `aws ecs` commands |
+| `web_url` | The chat app in a browser, `http://<alb-dns>:3000` |
+| `ws_url` | The gateway, `ws://<alb-dns>/ws`. The web image is built with it as `NEXT_PUBLIC_WS_URL` |
 
-Redeploying the API after a code change is just `terraform apply`: the image is rebuilt
+The web image is rebuilt when a file it is built from changes (`src/**/*.{ts,tsx,css}`, `package.json`,
+`package-lock.json`, `next.config.ts`, `tsconfig.json`, `Dockerfile`) or when `ws_url` changes.
+On Apple Silicon its first build (`npm ci` and `next build` under emulation) takes several minutes.
+
+Redeploying the API after a code change is just `terraform apply`: the API and gateway images are rebuilt
 when a build input changes (non-test `.go` files, `go.mod`, `go.sum`, `Dockerfile`), and
 ECS rolls out the new digest. Edits to docs, tests, scripts or compose files in `../api`
 do not rebuild or restart the API, so they are safe during an experiment. If the API ever
@@ -101,7 +113,7 @@ Stopping the EC2 instance also works; the data volume survives a stop/start.
 ## Rebuilding DB nodes
 
 Terraform deliberately ignores changes to a DB node's AMI and user data, so a new
-Amazon Linux release or an edit to `api/schema.sql` never replaces nodes (and deletes their
+Amazon Linux release or an edit to `db/schema.sql` never replaces nodes (and deletes their
 data) as a side effect of `apply`. The schema is only loaded on a node's first boot.
 
 To apply a new schema, or to start from empty databases, replace the nodes explicitly:
@@ -139,6 +151,6 @@ log group and dashboard are all deleted with it.
 
 These depend on work in other components and will be added once it lands:
 
-- **Sync worker on each DB node.** Placeholder at the end of `modules/db_nodes/user_data.sh.tpl`.
-- **Per-node `node_info.node_id`.** Needed by the newer schema on `ashutosh/rest-api`.
+- **Sync worker on each DB node.** Needs the syncer to read its DB credentials from env.
+  Placeholder at the end of `modules/db_nodes/user_data.sh.tpl`.
 - **Replication-lag widget** on the dashboard, from metrics or logs the sync worker emits.

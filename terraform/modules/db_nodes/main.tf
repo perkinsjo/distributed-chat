@@ -42,10 +42,11 @@ resource "aws_instance" "node" {
 
   # CRLF from a Windows checkout would break the script on EC2
   user_data = replace(templatefile("${path.module}/user_data.sh.tpl", {
-    node_id         = count.index + 1
+    node_id = count.index + 1
     # every other node, as id:ip; a node must not list itself
     peers           = join(",", [for i, ip in local.node_ips : "${i + 1}:${ip}" if i != count.index])
     schema          = var.schema
+    node_id_script  = var.node_id_script
     db_name         = var.db_name
     db_user         = var.db_user
     db_password     = random_password.db.result

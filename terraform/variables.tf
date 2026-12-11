@@ -79,6 +79,16 @@ variable "scale_in_cooldown" {
   default = 120
 }
 
+variable "gateway_count" {
+  type    = number
+  default = 1
+}
+
+variable "web_port" {
+  type    = number
+  default = 3000
+}
+
 variable "syncer_ecr_repository_name" {
   type    = string
   default = "chat-syncer"
