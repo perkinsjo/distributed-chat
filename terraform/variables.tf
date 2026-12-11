@@ -78,3 +78,13 @@ variable "scale_in_cooldown" {
   type    = number
   default = 120
 }
+
+variable "gateway_count" {
+  type    = number
+  default = 1
+}
+
+variable "web_port" {
+  type    = number
+  default = 3000
+}

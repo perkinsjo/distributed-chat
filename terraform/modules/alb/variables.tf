@@ -17,3 +17,7 @@ variable "subnet_ids" {
 variable "security_group_id" {
   type = string
 }
+
+variable "web_port" {
+  type = number
+}
