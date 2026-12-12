@@ -1,0 +1,9 @@
+load start 23:05:56
+23:06:18 start, room 01a26804-9030-79af-acc7-bf0620bcdfc1
+23:07:21 partition: node 3 cut off from nodes 1 and 2
+23:07:42 node1 a=false, node3 b=false
+23:07:53 node3 a=false, node3 b=true
+23:08:05 node3 a=true, node1 b=false
+23:08:56 heal
+23:10:28 done
+load end 23:10:58
