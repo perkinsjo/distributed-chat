@@ -1,0 +1,94 @@
+== health
+  ok   healthz (no identity needed)                            200
+== identity
+  ok   missing identity -> 400                                 400
+  ok   user via query param                                    200
+== rooms
+  ok   create room with client id -> 201                       201
+  ok   same id, same contents -> 200                           200
+  ok   same id, different name -> 409                          409
+  ok   create room, server id -> 201                           201
+  ok   v4 id -> 400                                            400
+  ok   unknown field -> 400                                    400
+  ok   empty name -> 400                                       400
+  ok   get room -> 200                                         200
+  ok   get unknown room -> 404                                 404
+  ok   get room bad id -> 400                                  400
+  ok   list rooms -> 200                                       200
+       has_more=true with limit=1 ✓
+  ok   list subscribed rooms (alice) -> 200                    200
+       creator auto-subscribed ✓
+  ok   limit=0 -> 400                                          400
+== messages
+  ok   send message -> 201                                     201
+  ok   resend identical -> 200                                 200
+  ok   same id, different body -> 409                          409
+  ok   missing message id -> 400                               400
+  ok   send to unknown room -> 404                             404
+  ok   send 2nd -> 201                                         201
+  ok   send 3rd -> 201                                         201
+  ok   list newest 2 -> 200                                    200
+       newest first + has_more ✓
+  ok   page before M2 -> 200                                   200
+       before cursor ✓
+  ok   after M1, limit 1 -> 200                                200
+       after returns oldest-unseen first page ✓
+  ok   before+after -> 400                                     400
+  ok   bad cursor -> 400                                       400
+== sync token (catch-up by arrival order)
+  ok   list returns a sync_token                               200
+       token v1.3.83 ✓
+  ok   after= page carries no token -> 200                     200
+       no sync_token on a cursor page ✓
+  ok   since=token, nothing new -> 200                         200
+       empty, same token ✓
+  ok   send 4th -> 201                                         201
+  ok   since=token -> the new message                          200
+       only M4, token advanced ✓
+  ok   token from another replica -> 410                       410
+  ok   since + after -> 400                                    400
+  ok   malformed token -> 400                                  400
+== subscriptions
+  ok   subscribers (alice, bob) -> 200                         200
+       sender auto-subscribed ✓
+  ok   unsubscribe bob -> 204                                  204
+  ok   unsubscribe again (idempotent) -> 204                   204
+  ok   subscribers (alice only) -> 200                         200
+       bob removed ✓
+  ok   replayed send does NOT resubscribe -> 200               200
+  ok   subscribers still alice only                            200
+       replay left subscription alone ✓
+  ok   subscribe carol -> 204                                  204
+  ok   subscribe carol again -> 204                            204
+  ok   subscribe unknown room -> 404                           404
+== search, one message, stats, inbox, mentions
+  ok   create room 'Deals 50% <tag>' -> 201                    201
+  ok   carol mentions alice -> 201                             201
+  ok   alice replies -> 201                                    201
+  ok   search rooms, any case -> 200                           200
+       only the matching room ✓
+  ok   a typed % is not a wildcard -> 200                      200
+       no match ✓
+  ok   q over 100 characters -> 400                            400
+  ok   search messages -> 200                                  200
+       only the match, no sync_token ✓
+  ok   q + since -> 400                                        400
+  ok   get one message -> 200                                  200
+  ok   message from another room -> 404                        404
+       message_not_found ✓
+  ok   message in unknown room -> 404                          404
+       room_not_found ✓
+  ok   bad message id -> 400                                   400
+  ok   room stats -> 200                                       200
+       2 messages, 2 subscribers, last message ✓
+  ok   stats of unknown room -> 404                            404
+  ok   inbox, newest activity first -> 200                     200
+       room with its last message ✓
+  ok   inbox, next page -> 200                                 200
+       the room before it ✓
+  ok   alice's mentions -> 200                                 200
+       carol's message, with its room ✓
+  ok   carol's mentions -> 200                                 200
+       none ✓
+
+passed: 63  failed: 0

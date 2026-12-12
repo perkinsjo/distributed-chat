@@ -1,0 +1,12 @@
+== setup: user dup-1797049062, room 01a26878-98b2-7607-9135-366942f4795b
+create room: 201
+== 1. 50 concurrent identical sends of message 01a26878-9a8a-7895-baf4-e88a976b3893 (expect 1x 201, 49x 200)
+  49 200
+   1 201
+== 2. same id, different body (expect 409)
+409
+== 3. message 01a26878-9c84-78e2-880a-a25e70002eca written directly to node 1 and node 3 at the same time
+== copies stored per node (expect 1 and 1 on every node)
+node 1: msg=1  msg2=1
+node 2: msg=1  msg2=1
+node 3: msg=1  msg2=1

@@ -9,8 +9,8 @@ Deploys the chat system to AWS Learner Lab (us-east-1):
 | Load balancer | ALB on port 80, health check on `/healthz`; `/ws` goes to the realtime gateway, everything else to the API. Port 3000 goes to the web app |
 | Realtime | ElastiCache Redis (one `cache.t3.micro` node) and the gateway (`../api/cmd/gateway`) as a second ECS service, 1 task, in its own cluster |
 | Web app | ECR repo `chat-web`, image built from `../web`, ECS service (1 task, 0.5 vCPU / 1 GB) in its own cluster |
-| Database | 3 EC2 nodes running Postgres 16 in Docker, fixed private IPs, schema loaded on first boot |
-| Observability | CloudWatch log group for the API, gateway and web app, one dashboard |
+| Database | 3 EC2 nodes running Postgres 18 in Docker, each with a sync worker (image built from `../syncer`). Fixed private IPs, schema loaded on first boot |
+| Observability | CloudWatch log groups for the API, gateway, web app and sync workers, one dashboard including replication lag |
 
 Security groups: the ALB is open on ports 80 and 3000; API, gateway and web tasks only accept traffic from the ALB;
 Postgres (5432) only accepts the tasks and the other DB nodes; Redis (6379) only accepts the tasks;
@@ -57,6 +57,7 @@ Outputs:
 | `ecs_cluster_name`, `ecs_service_name` | For `aws ecs` commands |
 | `web_url` | The chat app in a browser, `http://<alb-dns>:3000` |
 | `ws_url` | The gateway, `ws://<alb-dns>/ws`. The web image is built with it as `NEXT_PUBLIC_WS_URL` |
+| `syncer_log_group` | CloudWatch log group of the sync workers |
 
 The web image is rebuilt when a file it is built from changes (`src/**/*.{ts,tsx,css}`, `package.json`,
 `package-lock.json`, `next.config.ts`, `tsconfig.json`, `Dockerfile`) or when `ws_url` changes.
@@ -97,7 +98,8 @@ sudo docker exec -it postgres psql -U chat chat
 ```
 
 Bootstrap output is in `/var/log/cloud-init-output.log` on each node.
-Postgres logs are on the node: `sudo docker logs postgres`.
+Postgres logs are on the node: `sudo docker logs postgres`. Sync worker logs are in CloudWatch,
+in the `syncer_log_group` output, one stream per node.
 The dashboard lists when the API saw each DB node go down and come back, which is the
 timeline for DB failure experiments.
 
@@ -108,7 +110,9 @@ sudo docker stop postgres    # node down
 sudo docker start postgres   # node back
 ```
 
-Stopping the EC2 instance also works; the data volume survives a stop/start.
+The sync worker runs on the host network, so it keeps working when Postgres restarts and
+the node catches up on its own. Stopping the EC2 instance also works; the data volume
+survives a stop/start.
 
 ## Rebuilding DB nodes
 
@@ -142,15 +146,13 @@ log group and dashboard are all deleted with it.
   `/healthz` (it lists each DB node) and the DB nodes' `cloud-init-output.log`.
 - **`Cannot connect to the Docker daemon`.** Start Docker Desktop. With Colima, Rancher
   Desktop or Podman, set `DOCKER_HOST` to that engine's socket before `terraform apply`.
+- **`Cannot connect to the Docker daemon at unix:///var/run/docker.sock` on macOS with Docker
+  Desktop running.** Run `export DOCKER_HOST=unix://$HOME/.docker/run/docker.sock` in the same
+  terminal, or enable "Allow the default Docker socket to be used" in Docker Desktop's
+  Advanced settings.
 - **`error getting credentials` / `ExpiredToken`.** The Learner Lab session expired; refresh
   `~/.aws/credentials`.
+- **SSH `Permission denied (publickey)`.** The `labsuser.pem` is from a different lab session.
+  Download it again from AWS Details.
 - **`.terraform.lock.hcl` changed after `terraform init`.** Terraform added checksums for
   your OS; that is normal and safe to commit.
-
-## Not deployed yet
-
-These depend on work in other components and will be added once it lands:
-
-- **Sync worker on each DB node.** Needs the syncer to read its DB credentials from env.
-  Placeholder at the end of `modules/db_nodes/user_data.sh.tpl`.
-- **Replication-lag widget** on the dashboard, from metrics or logs the sync worker emits.
