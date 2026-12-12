@@ -45,7 +45,7 @@ Needs Docker Desktop.
 make up
 ```
 
-This starts the three databases with their sync workers, the API, Redis, the gateway and the web app. Open http://localhost:3000. Details are in [docs/RUN-LOCALLY.md](docs/RUN-LOCALLY.md).
+This starts the three databases with their sync workers, the API, Redis, the gateway and the web app. Open http://localhost:3000. Details are in [docs/run-locally.md](docs/run-locally.md).
 
 ## Deploy to AWS
 
