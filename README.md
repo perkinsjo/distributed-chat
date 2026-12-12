@@ -1,35 +1,72 @@
-# Distributed Chat
+# Distributed Live Chat
 
+CS6650 Building Scalable Distributed Systems, final project, Group 14.
 
-## Database Syncing
+A chat service where users create rooms, send and read messages, and subscribe to rooms. Any server can handle any request, and the data is stored on three PostgreSQL databases that all accept writes. If a database goes down, or the network splits the databases apart, users can keep chatting. The databases sync with each other and end up with the same data once they can reach each other again.
 
-### Workflow
-Each database node has an accompanying syncing application that coordinates with the syncing apps of the other nodes to replicate database contents.
-Replication status is stored in the `sync_state` table, which holds the last received items from each node.
+We built it to see what it takes to keep a service available through failures, and what that costs in consistency, latency and complexity.
 
-Example: Node A is syncing with Node B
-    1. Node A consults it's table to find which message it last received from Node B
-    2. Node A sends a request to Node B for all messages newer than the latest
-    3. Node A writes these messages to it's own `messages` table, and updates the `sync_state` with the new latest message
-    4. Repeat process for rooms and subscriptions
+## Submission
 
-Each node runs this process in a separate loop for each peer node, pausing 1 second before syncing with that peer again. Reads from a peer time out after 10 seconds, and an unreachable peer does not hold up the others
+| Graded part | Where |
+|---|---|
+| 1. Code | This repository. Commit history on `main` and the merged branches |
+| 2. Project management | [docs/project-management.md](docs/project-management.md) |
+| 3. Experiments report | [report/experiments-report.pdf](report/experiments-report.pdf). Experiment code and results: [experiments/](experiments/) |
+| 5. Presentation slides | [slides/presentation.pdf](slides/presentation.pdf) |
 
-### Configuration
-Syncers are currently configured via environment vars:
-NODE_ID: integer denoting this nodes ID
-PEERS: String containing peer nodes in the form "PEER1_ID:DOMAIN_NAME,PEER2_ID:DOMAIN_NAME,..." (ex: "2:db2,3:db3")
-DB_PASSWORD: password
+## Architecture
 
-### How to Run
-In project root: `docker compose up --build --force-recreate -d` creates a system of 3 nodes (each DB/Node pair is on the same logical host)
+![System diagram](design/system_diagram.png)
 
-### Scripts
-Helper scripts are in `scripts/`. The most important command is `./partition.sh demo 3` which seeds the databases, partitions them, writes more data, heals the partition and checks that the data converges
+| Part | What it does | Code |
+|---|---|---|
+| Chat API | Go REST service on ECS Fargate behind an Application Load Balancer. Each user has a home database; if it is down, the API uses another one | `api/` |
+| Databases | Three PostgreSQL nodes on EC2. Every node accepts reads and writes | `db/` |
+| Sync workers | One per database. Every second it copies new rooms, messages and subscriptions from the other two databases | `syncer/` |
+| Realtime gateway | WebSocket server that pushes new messages to subscribers, fed by Redis | `api/cmd/gateway` |
+| Web app | Next.js frontend | `web/` |
+| Infrastructure | Terraform for the VPC, ALB, ECS, EC2 database nodes, Redis and the CloudWatch dashboard | `terraform/` |
 
-### TODO
-    - Terraform deployment
-    - better config flow
-    - configs for database login (database name/user/password/etc are all hardcoded)
-    - batch limits?
-    - testing
+Main design choices:
+
+- **Availability over consistency.** Every database accepts writes, even when it cannot reach the others.
+- **Client-generated IDs (UUIDv7).** Retrying a request never creates a duplicate.
+- **Conflicts.** Messages and rooms are never edited, so the databases only copy new rows. Subscriptions can change on two databases at once; the latest change wins.
+- **No authentication.** Users identify themselves with an `X-User-ID` header, to keep the focus on the distributed parts.
+
+The API is specified in [design/api_doc.yaml](design/api_doc.yaml) and the database schema is in [db/schema.sql](db/schema.sql).
+
+## Run it locally
+
+Needs Docker Desktop.
+
+```bash
+make up
+```
+
+This starts the three databases with their sync workers, the API, Redis, the gateway and the web app. Open http://localhost:3000. Details are in [docs/RUN-LOCALLY.md](docs/RUN-LOCALLY.md).
+
+## Deploy to AWS
+
+Needs Terraform, Docker and an AWS Learner Lab session. See [terraform/README.md](terraform/README.md).
+
+```bash
+cd terraform
+cp terraform.tfvars.example terraform.tfvars
+terraform init
+terraform apply
+```
+
+## Experiments
+
+We ran six experiments on AWS: increasing load, scaling the API, a database node failure, a network partition, conflicting updates and duplicate messages. The results are in the [experiments report](report/experiments-report.pdf), and the scripts and raw data are in [experiments/](experiments/).
+
+## Team
+
+| Member | Part |
+|---|---|
+| Joseph Perkins | Database schema, sync workers, conflict handling |
+| Ashutosh Tyagi | Chat API, realtime gateway, web app |
+| Sukanya Sudhir Shete | AWS infrastructure and Terraform |
+| Sai Varshini Thupakula | Infrastructure support, experiments and testing |
