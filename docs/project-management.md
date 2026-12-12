@@ -70,5 +70,4 @@ Each person worked on their own branch and merged into `main` through pull reque
 ## Tracking
 
 - Weekly team meeting on Teams for progress and blockers.
-- Handover notes in the repository: `api/README.md` (notes from the API to each teammate), `docs/infra-progress.md` (infrastructure step log), `terraform/README.md` (deploy guide).
 - Every change went through a branch and a pull request, so the history shows who did what.
