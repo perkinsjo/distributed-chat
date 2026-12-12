@@ -48,7 +48,7 @@ You should see ten containers that are `Up`, and this line with all three databa
 **3. Use it**
 
 Open http://localhost:3000 and sign in as `alice`. Open a private window and sign in as `dave`.
-They are on different databases. Every feature is explained in [FEATURES.md](FEATURES.md).
+They are on different databases. Every feature is explained in [features.md](features.md).
 
 **4. Stop it**
 

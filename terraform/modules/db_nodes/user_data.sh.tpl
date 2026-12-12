@@ -33,9 +33,10 @@ aws ecr get-login-password --region ${aws_region} | \
   docker login --username AWS --password-stdin ${split("/", syncer_image)[0]}
 docker pull ${syncer_image}
 docker rm -f syncer 2>/dev/null || true
-# Shares the postgres container's network: local DB at localhost:5432, peers at their private IPs.
+# Host network, not the postgres container's: a postgres restart would otherwise leave the
+# worker on a dead network. Local DB via the published port at localhost:5432, peers at their private IPs.
 # If it starts before Postgres is ready, it exits and --restart brings it back.
-docker run -d --name syncer --restart always --network container:postgres \
+docker run -d --name syncer --restart always --network host \
 %{ if cloudwatch_logs ~}
   --log-driver awslogs --log-opt awslogs-region=${aws_region} \
   --log-opt awslogs-group=${log_group} --log-opt awslogs-stream=node-${node_id} \

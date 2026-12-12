@@ -1,0 +1,4 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,GET /rooms/{id}/messages,LocustBadStatusCode(code=503),1925,2026-12-12T03:11:36Z,2026-12-12T03:12:52Z
+GET,GET /rooms/{id}/messages,LocustBadStatusCode(code=404),12,2026-12-12T03:11:36Z,2026-12-12T03:11:40Z
+POST,POST /rooms/{id}/messages,LocustBadStatusCode(code=404),19,2026-12-12T03:11:36Z,2026-12-12T03:11:40Z
