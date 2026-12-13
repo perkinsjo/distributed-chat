@@ -15,7 +15,7 @@ We built it to find out what it takes to keep a chat service available through f
 | Code | 5 | This repository: [commit history](https://github.com/perkinsjo/distributed-chat/commits/main), [pull requests](https://github.com/perkinsjo/distributed-chat/pulls?q=is%3Apr) and [contributors](https://github.com/perkinsjo/distributed-chat/graphs/contributors). [How the project progressed](#how-the-project-progressed) gives a summary |
 | Project management | 5 | [docs/project-management.md](docs/project-management.md) |
 | Experiments | 10 | Report: [report/experiments-report.pdf](report/experiments-report.pdf). Scripts, raw results and screenshots: [experiments/](experiments/) |
-| Community engagement | 5 | Our post in the Piazza project folder: [need: Piazza link] |
+| Community engagement | 5 | Our post in the Piazza project folder: https://piazza.com/class/mtjky38bxxi60o/post/1188# |
 | Presentation slides | | [slides/presentation.pdf](slides/presentation.pdf) |
 
 ## Team
